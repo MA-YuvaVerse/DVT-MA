@@ -272,6 +272,39 @@ if(stage == "DVT Won" && !hasAward)
 {
 	closeTo = "";
 }
+// Dec 9: a won proposal stays workable (edit, close or award its remaining versions, duplicate, + Version). Its open versions
+// are declined only by the FIRST award: a row marked Awarded whose version is not Awarded yet, on a proposal none of whose
+// versions has a project. Later saves (a new version, a duplicate, a second award) leave the other versions as they are.
+if(stage == "DVT Won" && closeTo != "")
+{
+	freshAward = false;
+	for each  r in rows
+	{
+		if(ifnull(r.get("Version_Status"),"") == "Awarded" && r.get("P_Version") != null)
+		{
+			fv = verById.get(r.get("P_Version").get("id").toString());
+			if(fv != null)
+			{
+				if(ifnull(fv.get("Status"),"") != "Awarded")
+				{
+					freshAward = true;
+				}
+			}
+		}
+	}
+	hadProject = false;
+	for each  k in verById.keys()
+	{
+		if(verById.get(k).get("Project") != null)
+		{
+			hadProject = true;
+		}
+	}
+	if(!freshAward || hadProject)
+	{
+		closeTo = "";
+	}
+}
 // numbering (as today): the highest ProposalID.n, also read from the rows' version names (a version numbered a moment ago)
 maxv = 0;
 names = List();

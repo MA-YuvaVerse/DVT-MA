@@ -173,6 +173,9 @@
   button.holdb { height: 22px; color: #92400e; }
   button.holdb.on { background: #b45309; border-color: #b45309; color: #fff; }
   .btnlike { display: inline-block; white-space: nowrap; border: 1px solid #cfd5df; border-radius: 3px; padding: 1px 8px; background: #fff; cursor: pointer; font-size: 12px; }
+  section.gap { margin-top: 14px; } /* one line of space before the vendor quotes and the Documents */
+  table.docs { table-layout: fixed; width: 100%; }
+  table.docs td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: start; }
   .col1 { padding: 2px 6px; }
   .col1 .f label { width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1159,7 +1162,7 @@ function awardIdsNow() {
 }
 function awardButton(ids, total) {
   const what = ids.length ? `${ids.map((id) => verLabel(S.versions.find((v) => v.id === id))).join(" + ")} · ${money(total)}` : "";
-  return `<button class="green" id="award-go" ${ids.length ? "" : "disabled"} title="${ids.length ? "DVT Won: a project for each ticked version; the other open versions become Declined" : "Tick Award on the versions the client awarded"}">${S.sure === "award" ? `Confirm: ${what}` : `Award ticked${what ? ": " + what : ""}`}</button>`;
+  return `<button class="green" id="award-go" ${ids.length ? "" : "disabled"} title="${ids.length ? "DVT Won: a project for each ticked version. On the first award the other open versions become Declined; later awards leave them as they are" : "Tick Award on the versions the client awarded"}">${S.sure === "award" ? `Confirm: ${what}` : `Award ticked${what ? ": " + what : ""}`}</button>`;
 }
 // the column widths of the record tables (fixedHead): they fit a 1200px widget. The columns without a width share the rest:
 // the Summary's Proposal Title and two vendor columns, the Versions' Proposal Title, the acquisition quotes' Vendor and Sensor
@@ -1183,7 +1186,9 @@ function renderProposal() {
   const won = d.Stage === "DVT Won";
   const accepted = S.versions.filter((v) => v[V.accepted]);
   const projects = S.projects.length ? S.projects : S.allProjects.filter((p) => p.Proposal?.id === d.id);
-  const locked = won || projects.length > 0; // awarded: no more versions or awards here (more work is an add-on)
+  const locked = won || projects.length > 0; // awarded: the Add On tick is read-only (more work is an add-on)
+  // Dec 9: a won proposal stays workable: its other versions can still be edited, closed, awarded, duplicated, and + Version
+  // added. Only an Awarded version (its price, its selected quotes) is fixed: those were copied to its project
   const info = propInfo(d, S.versions); // this proposal's versions as just loaded, not the list's copy
   const awardIds = awardIdsNow();
   const awardTotal = sumOf(S.versions.filter((v) => awardIds.includes(v.id)), (v) => num(v[V.price]));
@@ -1206,7 +1211,7 @@ function renderProposal() {
       ${fld("Opportunity Name", inp("Deals", d.id, "Deal_Name", d.Deal_Name))}
       ${fld("City - State", `<span class="cs">${inp("Deals", d.id, "City", d.City, "", "", 'placeholder="City"')}${stateSel(d)}</span>`,
         d.LAT != null && d.LONG != null ? `Type the City and pick the State. LAT ${d.LAT}, LONG ${d.LONG}: filled by Zoho from the City and State` : "Type the City and pick the State: Zoho fills LAT/LONG from them (none found yet)")}
-      ${fld("Opportunity Status", won ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage").filter((x) => x !== "DVT Won"), false), won ? "Set by Award on the versions" : "DVT Won comes only from Award on the versions")}
+      ${fld("Opportunity Status", won ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage"), false), won ? "Set by Award on the versions" : "DVT Won: tick Award on the version(s) first, then pick DVT Won (or click Award ticked)")}
       ${locked // won: the tick can no longer renumber or link the project, so it is read-only; more work is "+ Add-on proposal" (Dec 8)
         ? fld("Add On", `<span class="cs">${calc(addOn ? `Yes${parent?.name ? " · " + esc(parent.name) : ""}` : "No")}${addOn && d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : ""}</span>`, "Won: for more work on this job use + Add-on proposal. To correct an old award, ask an administrator (Zoho's Deal and Project pages)")
         : fld("Add On", `<span class="cs">${inp("Deals", d.id, "Add_On_Opportunity", addOn, "bool")}${addOn ? lookupPick("projects", "", "Deals", d.id, "Parent_Project", parent, "Parent Project: type a number or name") + (d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : "") : '<span class="muted">No</span>'}</span>`, "An add-on is more work on an existing project: tick it and pick the Parent Project")}
@@ -1214,7 +1219,7 @@ function renderProposal() {
       ${fld("Client", d.Account_Name ? `<button class="link" data-gocompany="${d.Account_Name.id}" title="Open the company in Zoho (Accounts)">${esc(d.Account_Name.name)}</button>` : calc(""))}
       ${fld("Client's PM", d.Account_Name ? pmMoved(d, lookupPick("contacts", d.Account_Name.id, "Deals", d.id, "Contact_Name", d.Contact_Name, "pick a contact")) : calc(""))}
       ${fld("DVT PM", userSel(d))}
-      ${fld("Google Drive folder", `<span class="cs">${inp("Deals", d.id, "Google_Drive_Folder", d.Google_Drive_Folder, "", "", 'placeholder="paste the folder link"')}${drive ? `<a class="mail" href="${esc(drive)}" target="_blank" rel="noopener" title="Open the folder in a new tab">Open</a>` : ""}</span>`)}
+      ${fld("Google Drive folder", drive ? `<span class="cs">${calc(`<span title="${esc(drive)}">${esc(d.Google_Drive_Folder)}</span>`)}<a class="mail" href="${esc(drive)}" target="_blank" rel="noopener" title="Open the folder in a new tab">Open</a></span>` : calc('<span class="muted">set by Zoho</span>'), "Read-only: set by Zoho when the proposal's Drive folder is made")}
       ${fld("Next Follow Up", inp("Deals", d.id, "DV_Next_Follow_Up", d.DV_Next_Follow_Up, "date"), "The proposal shows on Home from this date")}
       ${fld("Market Sector", sel("Deals", d.id, "Market_Sector", d.Market_Sector, picklist("Deals", "Market_Sector")), "Changing it removes the sub sectors of the old sector")}
       ${fld("Market Sub Sector", multi("Deals", d.id, "Market_Sub_Sector", d.Market_Sub_Sector, S.sectorMap && !d.Market_Sector ? "pick a Market Sector first" : ""), "Several may be ticked: only the chosen sector's")}
@@ -1251,13 +1256,13 @@ function renderProposal() {
     const c = verCalc(v, S.quotes), pj = projOf(v), acc = v[V.accepted], st = v.Status || "Preparing Proposal";
     const canDel = !acc && !pj && !v.Project && st === "Preparing Proposal" && !v.Proposal_Sent_Date; // never a sent version: it keeps its vendor prices
     const keep = acc || pj || v.Project ? "An awarded version is kept with its project" : "Sent versions are kept with their vendor prices";
-    const award = locked ? (acc ? "✓" : "")
+    const award = acc ? "✓"
       : `<input type="checkbox" data-award="${v.id}" ${S.award.has(v.id) ? "checked" : ""} ${!num(v[V.price]) ? 'disabled title="Type the Proposal Total first"' : st === "Withdrawn" ? 'disabled title="A Withdrawn version cannot be awarded"' : !hasPlatform(v) ? 'disabled title="Pick the Acquisition Platform first: it sets the project number letter"' : 'title="Awarded by the client"'}>`;
     return `<tr class="click${v.id === S.picked ? " sel" : ""}" data-v="${v.id}">
       <td class="c">${award}</td>
       <td><b>${esc(fullVer(v))}</b></td>
       <td>${inp(VER, v.id, "Name", v.Name, "", "", `class="ell" title="${esc(v.Name)}"`)}</td>
-      <td class="num">${acc && locked ? `<span class="calc num" title="Awarded: the contract value is kept on the project now; change it there">${money(v[V.price])}</span>` : inp(VER, v.id, V.price, v[V.price], "money")}</td>
+      <td class="num">${acc ? `<span class="calc num" title="Awarded: the contract value is kept on the project now; change it there">${money(v[V.price])}</span>` : inp(VER, v.id, V.price, v[V.price], "money")}</td>
       <td class="num">${c.perAcre != null ? rate(c.perAcre) : c.price != null && !c.linear ? '<span class="muted" title="Type the Mapping Acres: $/acre and the quotes\' cost per acre are worked out from it">acres?</span>' : ""}</td>
       <td class="num">${inp(VER, v.id, V.acres, v[V.acres], "num")}</td>
       <td class="num">${inp(VER, v.id, "Linear_Miles", v.Linear_Miles, "num")}</td>
@@ -1270,17 +1275,18 @@ function renderProposal() {
       <td class="d">${inp(VER, v.id, "Date_of_Proposal", v.Date_of_Proposal, "date")}</td>
       <td class="d">${inp(VER, v.id, "Due_Date", v.Due_Date, "date")}</td>
       <td class="d">${inp(VER, v.id, "Proposal_Sent_Date", v.Proposal_Sent_Date, "date")}</td>
-      <td class="c act"${canDel ? "" : ` title="${keep}"`}>${zohoBtn(VER, v.id, `Open the version ${esc(v.Version_Code || "")} in Zoho: its quote tables, attachments, history`)}${locked ? "" : `<button class="ico" data-dup="${v.id}" title="Duplicate: a new version (a revision) with this version's fields and quotes">⧉</button>`}${!canDel ? "" : S.sure === "delv:" + v.id ? `<button class="red" data-delv="${v.id}" title="Deletes this version and its quotes">Delete?</button>` : `<button class="ico" data-delv="${v.id}" title="Delete this version (and its quotes)">✕</button>`}</td>
+      <td class="c act"${canDel ? "" : ` title="${keep}"`}>${zohoBtn(VER, v.id, `Open the version ${esc(v.Version_Code || "")} in Zoho: its quote tables, attachments, history`)}${`<button class="ico" data-dup="${v.id}" title="Duplicate: a new version (a revision) with this version's fields and quotes">⧉</button>`}${!canDel ? "" : S.sure === "delv:" + v.id ? `<button class="red" data-delv="${v.id}" title="Deletes this version and its quotes">Delete?</button>` : `<button class="ico" data-delv="${v.id}" title="Delete this version (and its quotes)">✕</button>`}</td>
     </tr>`;
   }).join("");
   const versions = `
-  <section><h2>Versions <span class="muted">click a row to see its quotes${locked ? "" : " · tick Award on the versions the client awards"}</span>
-    <span class="r">${accepted.length ? pill("Won · Awarded " + accepted.map(verLabel).join(" + ")) : ""}${locked ? "" : awardButton(awardIds, awardTotal) + '<button id="addv" title="A new version with the latest version\'s fields (not its quotes)">+ Version</button>'}</span></h2>
+  <section><h2>Versions <span class="muted">click a row to see its quotes · tick Award on the versions the client awards</span>
+    <span class="r">${accepted.length ? pill("Won · Awarded " + accepted.map(verLabel).join(" + ")) : ""}${awardButton(awardIds, awardTotal) + '<button id="addv" title="A new version with the latest version\'s fields (not its quotes)">+ Version</button>'}</span></h2>
     <div class="qscroll"><table class="ft" style="min-width:1160px">${fixedHead(VER_COLS)}${vRows || `<tr><td colspan="${VER_COLS.length}" class="empty">No versions yet. Click + Version.</td></tr>`}</table></div>
   </section>`;
 
   // ---- the picked version's quotes ----
   const qStatuses = picklist(QUO, "Quote_Status");
+  const fixed = !!(picked && picked[V.accepted]); // an Awarded version: its selection and selected costs were copied to the project
   const quoteTable = (type) => {
     const acq = type === "Acquisition", cols = acq ? ACQ_COLS : MAP_COLS;
     const list = S.quotes.filter((q) => q.Version?.id === S.picked && q.Quote_Type === type).sort(byAge); // oldest first, always in the same order
@@ -1291,10 +1297,10 @@ function renderProposal() {
       const t = qTotal(q), vid = q.Vendor?.id, isLow = low != null && t === low, fa = num(q.Flight_Acres);
       const qid = /^(AQ|MQ)\d+$/.test(q.Name || "") ? q.Name : "";
       return `<tr>
-        <td class="c"><input type="${acq ? "checkbox" : "radio"}" name="sel-${type}" data-select="${q.id}" ${q.Selected ? "checked" : ""} ${won ? "disabled" : ""} title="${acq ? "Selected: several acquisition quotes may be selected (their costs are added)" : "Selected: the one mapping quote DroneView would use"}"></td>
+        <td class="c"><input type="${acq ? "checkbox" : "radio"}" name="sel-${type}" data-select="${q.id}" ${q.Selected ? "checked" : ""} ${fixed ? "disabled" : ""} title="${acq ? "Selected: several acquisition quotes may be selected (their costs are added)" : "Selected: the one mapping quote DroneView would use"}"></td>
         <td>${q.Selected ? "<b>" : ""}${vid ? `<button class="link" style="font-weight:inherit;text-decoration:none;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis" data-gocompany="${vid}" title="${esc(q.Vendor?.name || "")}: open the vendor in Zoho (Accounts)">${esc(q.Vendor?.name || "")}</button>` : ""}${q.Selected ? "</b>" : ""}</td>
         ${acq ? `<td>${multi(QUO, q.id, "Sensor_Technology", q.Sensor_Technology, "", q.Acquisition_Sensor?.id ? shortSensor(q.Acquisition_Sensor.name) : "")}</td>` : ""}
-        <td class="num ${isLow ? "low" : ""}" ${isLow ? 'title="Lowest cost"' : ""}>${won && q.Selected ? `<span class="calc num" title="Selected on a won proposal: the cost was copied to the project; change it there">${money(q.Cost)}</span>` : inp(QUO, q.id, "Cost", q.Cost, "money")}</td>
+        <td class="num ${isLow ? "low" : ""}" ${isLow ? 'title="Lowest cost"' : ""}>${fixed && q.Selected ? `<span class="calc num" title="Selected on an Awarded version: the cost was copied to the project; change it there">${money(q.Cost)}</span>` : inp(QUO, q.id, "Cost", q.Cost, "money")}</td>
         ${acq ? `<td class="num">${t != null && fa ? rate(t / fa) : ""}</td>
         <td class="num">${inp(QUO, q.id, "Frame_Count", q.Frame_Count, "int")}</td>
         <td class="num">${inp(QUO, q.id, "GSD_cm", q.GSD_cm, "num")}</td>
@@ -1305,15 +1311,15 @@ function renderProposal() {
         <td class="num">${inp(QUO, q.id, "Turnaround_Days", q.Turnaround_Days, "int")}</td>`}
         <td class="d">${inp(QUO, q.id, "Quote_Date", q.Quote_Date, "date")}</td>
         <td class="d">${inp(QUO, q.id, "Expiry", q.Expiry, "date")}</td>
-        <td>${sel(QUO, q.id, "Quote_Status", q.Quote_Status, qStatuses)}</td>
+        <td>${sel(QUO, q.id, "Quote_Status", q.Quote_Status, acq || q.Quote_Status === "Declined to Quote" ? qStatuses : qStatuses.filter((x) => x !== "Declined to Quote"))}</td>
         <td class="c"><a class="mail" data-req="${q.id}" href="${esc(requestMail(q, picked))}" target="_blank" rel="noopener" title="Gmail opens with the request filled in${q.Quote_Status ? "" : "; the status becomes Quote Requested"}">✉ Email</a></td>
         <td class="c">${zohoBtn(QUO, q.id, `Open the quote in Zoho${qid ? " (Quote ID " + qid + ")" : ""}: attach the vendor's PDF there`)}</td>
-        <td class="c act">${won && q.Selected ? "" : delWait.has(q.id) ? '<button class="ico" disabled title="Deleting: waits until Zoho has finished the last change on this version">…</button>' : S.sure === "delq:" + q.id ? `<button class="red" data-delq="${q.id}">Delete?</button>` : `<button class="ico" data-delq="${q.id}" title="Delete this quote">✕</button>`}</td>
+        <td class="c act">${fixed && q.Selected ? "" : delWait.has(q.id) ? '<button class="ico" disabled title="Deleting: waits until Zoho has finished the last change on this version">…</button>' : S.sure === "delq:" + q.id ? `<button class="red" data-delq="${q.id}">Delete?</button>` : `<button class="ico" data-delq="${q.id}" title="Delete this quote">✕</button>`}</td>
       </tr>`;
-    }).join("") : `<tr><td colspan="${cols.length}" class="empty">No ${acq ? "data acquisition" : "mapping"} quotes for ${picked ? "version " + esc(fullVer(picked)) : "this version"} yet.${!won && picked ? ' Type a vendor in "+ Quote" to add one.' : ""}</td></tr>`;
+    }).join("") : `<tr><td colspan="${cols.length}" class="empty">No ${acq ? "data acquisition" : "mapping"} quotes for ${picked ? "version " + esc(fullVer(picked)) : "this version"} yet.${!fixed && picked ? ' Type a vendor in "+ Quote" to add one.' : ""}</td></tr>`;
     const chosen = list.filter((q) => q.Selected);
-    return `<section><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${won ? " · <b>Won: the selection is locked</b> (it was copied to the project)" : ""}</span>
-      <span class="r">${won || !picked ? "" : `<span class="pick inline"><input data-pick="companies" data-act="newquote:${type}" placeholder="+ Quote: type a vendor" autocomplete="off"><div class="opts"></div></span>`}</span></h2>
+    return `<section class="gap"><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${fixed ? " · <b>Awarded: the selection is locked</b> (it was copied to the project)" : ""}</span>
+      <span class="r">${fixed || !picked ? "" : `<span class="pick inline"><input data-pick="companies" data-act="newquote:${type}" placeholder="+ Quote: type a vendor" autocomplete="off"><div class="opts"></div></span>`}</span></h2>
       <div class="qscroll"><table class="ft" style="min-width:${acq ? 1040 : 860}px">${fixedHead(cols)}${body}</table></div></section>`;
   };
 
@@ -1353,11 +1359,11 @@ function docsSection(d) {
   const url = (u) => (u ? (/^https?:\/\//i.test(u) ? u : "https://" + u) : "");
   const rowsHtml = docs.map((r) => `<tr><td>${esc(r.Destination_Subfolder && r.Destination_Subfolder !== "-None-" ? r.Destination_Subfolder : "")}</td><td>${esc(fileOf(r))}</td><td>${r.Folder_Url ? `<a class="mail" href="${esc(url(r.Folder_Url))}" target="_blank" rel="noopener" title="Open the Drive folder in a new tab">Open folder</a>` : '<span class="muted" title="Set once the file is in Google Drive">pending</span>'}</td><td>${fmtD(d10(r.Created_Time || r.Modified_Time))}</td></tr>`).join("");
   const n = (S.docFiles || []).length, busy = S.docBusy;
-  return `<section><h2>Documents <span class="muted">files added here go on the proposal's Google Drive Documents in Zoho</span>
+  return `<section class="gap"><h2>Documents <span class="muted">files added here go on the proposal's Google Drive Documents in Zoho</span>
     <span class="r"><select id="doc-folder" title="The Drive subfolder the file goes in"><option value="">Destination folder</option>${docFolders().map((f) => `<option${f === S.docFolder ? " selected" : ""}>${esc(f)}</option>`).join("")}</select>
     <label class="btnlike" title="Choose one or more files"><input type="file" id="doc-file" multiple style="display:none">${n ? n + (n === 1 ? " file" : " files") + " chosen" : "Choose files"}</label>
     <button id="doc-add" class="green"${busy ? " disabled" : ""}>${busy ? "Uploading…" : "Add files"}</button>${zohoBtn("Deals", d.id, "Open the proposal in Zoho to see or remove its documents")}</span></h2>
-    ${mini(`<tr><th style="width:130px">Destination Folder</th><th>File</th><th style="width:96px">Drive</th><th style="width:90px">Added</th></tr>`, rowsHtml, "No documents yet. Pick the destination folder, choose the files and click Add files.")}
+    ${mini(`<tr><th style="width:22%">Destination Folder</th><th style="width:44%">File</th><th style="width:17%">Drive</th><th style="width:17%">Added</th></tr>`, rowsHtml, "No documents yet. Pick the destination folder, choose the files and click Add files.").replace("<table>", '<table class="docs">')}
   </section>`;
 }
 async function addDocs() {
@@ -1643,14 +1649,17 @@ async function acceptVersions(ids) {
   const scope = deal.Proposal_Services_Scope || [];
   const linked = new Set(scope.map((r) => r.P_Version?.id));
   if (ids.some((id) => !linked.has(id))) { say("A version is not on the proposal's scope table yet: wait a few seconds and try again", true); return refreshSoon(500); }
+  const had = (await related(PROJ, dealId).catch(() => [])).length; // a won proposal's projects so far: wait only for the new ones
   const data = { id: dealId, Stage: "DVT Won", Proposal_Services_Scope: scope.map((r) => ({ id: r.id, ...(ids.includes(r.P_Version?.id) ? { Version_Status: "Awarded" } : {}) })) };
   const r = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: data, Trigger: ["workflow"] }).catch((e) => e);
   if (!ok(r)) return zohoSaid(r);
   // shown at once: the ticked versions Awarded, the other open ones Declined (as Zoho's script does). On this proposal's
   // records only, also when another proposal has been opened meanwhile
   const open = S.deal?.id === dealId;
-  for (const v of open ? S.versions : S.allVersions.filter((x) => x.Proposal?.id === dealId)) {
-    const st = ids.includes(v.id) ? "Awarded" : isOpenVer(v) ? "Declined" : null;
+  const mine = open ? S.versions : S.allVersions.filter((x) => x.Proposal?.id === dealId);
+  const first = !mine.some((v) => v[V.accepted] || v.Project); // a later award (a won proposal) leaves the other versions as they are
+  for (const v of mine) {
+    const st = ids.includes(v.id) ? "Awarded" : first && isOpenVer(v) ? "Declined" : null;
     if (!st) continue;
     Object.assign(v, { Status: st, Accepted: st === "Awarded" });
     recent.push({ m: VER, id: v.id, data: { Status: st, Accepted: st === "Awarded" }, at: Date.now() });
@@ -1659,7 +1668,7 @@ async function acceptVersions(ids) {
   if (dl) dl.Stage = "DVT Won";
   if (open) { S.award = new Set(); S.sure = null; }
   paint();
-  const want = ids.length;
+  const want = had + ids.length;
   for (let s = 1; s <= 30; s++) { // look for the new project(s) every second instead of a fixed wait
     await wait(1000);
     say(`Awarding… ${s}s`);
@@ -1736,7 +1745,7 @@ function statusChosen(el) {
   const q = S.quotes.find((x) => x.id === el.dataset.id), to = el.value;
   el.dataset.was = to;
   if (!q || (to === "Selected") === !!q.Selected) return save(el);
-  if (S.deal?.Stage === "DVT Won") { say("Won: the selection is locked (it was copied to the project)", true); return paint(); }
+  if (S.versions.find((v) => v.id === q.Version?.id)?.[V.accepted]) { say("Awarded version: the selection is locked (it was copied to the project)", true); return paint(); }
   return setSelected(q, to === "Selected", to);
 }
 // Opportunity Status: Client Lost, Client Won/DVT Lost, Abandoned or Cancelled while versions are still open asks first,
@@ -1745,6 +1754,14 @@ function stageChosen(el) {
   const to = el.value, open = S.deal?.id === el.dataset.id ? S.versions.filter(isOpenVer) : [];
   el.dataset.was = to;
   if (to === S.deal?.Stage) { S.stageAsk = null; return paint(); }
+  if (to === "DVT Won") { // the same as Award ticked: never without a version
+    S.stageAsk = null;
+    const ids = awardIdsNow();
+    el.value = el.dataset.was = S.deal?.Stage || "";
+    if (!ids.length) { const m = "DVT Won needs the awarded version: tick Award on the version(s) first (a version with a Proposal Total and an Acquisition Platform). The status was not changed."; say(m, true); try { window.alert(m); } catch (e) {} return paint(); }
+    S.sure = null;
+    return acceptVersions(ids);
+  }
   if (!LOST.includes(to) || !open.length) { S.stageAsk = null; return saveValue("Deals", el.dataset.id, "Stage", to); }
   S.stageAsk = { to, ids: open.map((v) => v.id), as: WITHDRAW_ON.includes(to) ? "Withdrawn" : "Declined" };
   say(`${to}: mark the open versions ${S.stageAsk.as} and save, or Cancel`);
