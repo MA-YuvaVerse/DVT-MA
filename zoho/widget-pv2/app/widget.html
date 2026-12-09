@@ -157,6 +157,7 @@
   .how { padding: 3px 8px; font-size: 12px; color: #4b5563; white-space: normal; }
   .how summary { cursor: pointer; color: #1d4ed8; }
   textarea { font: inherit; width: 100%; min-height: 44px; border: 1px solid #cfd5df; border-radius: 2px; padding: 3px 4px; resize: vertical; }
+  #note-title { border-color: #cfd5df; background: #fff; } /* a box to type in, like the note under it */
   .note { padding: 3px 6px; border-bottom: 1px solid #eef0f3; white-space: pre-wrap; }
   .note .muted { font-size: 11px; }
   /* the project screen: the status steps, the milestone timeline, three boxes side by side */
@@ -171,6 +172,7 @@
   .stepper button.on { position: relative; background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
   button.holdb { height: 22px; color: #92400e; }
   button.holdb.on { background: #b45309; border-color: #b45309; color: #fff; }
+  .btnlike { display: inline-block; white-space: nowrap; border: 1px solid #cfd5df; border-radius: 3px; padding: 1px 8px; background: #fff; cursor: pointer; font-size: 12px; }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: start; }
   .col1 { padding: 2px 6px; }
   .col1 .f label { width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -329,7 +331,7 @@ const S = {
   only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
   sort: {}, fields: {}, contacts: {}, pmNow: {}, users: [], sectorMap: null,
   deals: [], allVersions: [], allProjects: [], allQuotes: [], accounts: [], allLocations: [], allSensors: [],
-  deal: null, versions: [], quotes: [], projects: [], history: [], notes: [], picked: null, award: new Set(), sure: null, stageAsk: null,
+  deal: null, versions: [], quotes: [], projects: [], history: [], notes: [], emails: [], picked: null, award: new Set(), sure: null, stageAsk: null,
 };
 const $ = (s) => document.querySelector(s);
 const money = (n) => (n == null || n === "" || Number.isNaN(Number(n)) ? "" : (Number(n) < 0 ? "-$" : "$") + Math.abs(Math.round(Number(n))).toLocaleString("en-US"));
@@ -500,7 +502,7 @@ const ACC_FIELDS = "Account_Name,Company_Type,Vendor_Status1"; // the client and
 // versions, projects and quotes: every field a screen reads (a new field shown on a screen must be added here too). Zoho's own
 // extras ($approval, Tag, Created_By, the formula fields…) are left out: half the download and half the cache (checked Dec 9).
 // The quote tables (subforms) never come with a list: a Duplicate reads its version whole
-const VER_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal_Name,Title,Value,Status,Project,Date_of_Proposal,Due_Date,Proposal_Sent_Date,Mapping_Acres,Flight_Acres,Linear_Miles,Linear_Width_ft,GSD,LiDAR_PPSM,Frame_Count,PID_or_Targets,Proposal_Deliverables,Acquisition_Platform,Sensor_Technology,Sensor_Type,Project_Type,Project_Deliverables";
+const VER_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal_Name,Title,Value,Status,Project,Date_of_Proposal,Due_Date,Proposal_Sent_Date,Mapping_Acres,Flight_Acres,Linear_Miles,Linear_Width_ft,GSD,LiDAR_PPSM,Frame_Count,PID_or_Targets,Proposal_Deliverables,Acquisition_Platform,Sensor_Technology";
 const PROJ_FIELDS = "Name,Owner,Created_Time,Modified_Time,Project_number,Project_Status,Proposal,Proposal_Version,Parent_Project,Client,Contact_Name,Awarded_Contract_Value,Acquisition_Cost,Processing_Cost,DVT_Mob_Costs,Acquisition_Vendor,Processing_Vendor,Acquisition_Method,Acres,City,State,LAT,LONG,PID_or_Targets,Project_Folder,Client_PO_Job_Number,DVT_Invoice_Number,Invoice_Date,Billed_Amount,Invoice_Paid,Payment_Date,Award_Date,Vendor_NTP_Date,Control_Out,Control_In,Control_to_Flight_Provider,Date_Flown,Imagery_In,LiDAR_In,Date_Sent_to_Sub,AT_In,AT_Approved,Sub_Delivery_Promised,Mapping_In,Scheduled_Client_Delivery,Actual_Client_Delivery,Status_Comments,Required_Services,Deliverables";
 const QUO_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal,Scope_Version,Proposal_Version_ID,Quote_Type,Vendor,Acquisition_Sensor,Vendor_Cost,Is_Selected_Vendor,Is_Likely_Vendor,Quote_Status,Quote_Date,Quote_Expiry_Date,Est_Project_Days,Frame_Count,GSD_cm,LiDAR_PPSM,Flight_Acres,Mapping_Acres,Sensor_Type,Sensor_Technology,Comments,Sync_Status,Subform_Row_ID";
 // companies, their locations and sensors: for the pickers, the location fill and the vendor order
@@ -550,6 +552,13 @@ async function rel(entity, id, list) {
   try {
     const r = await ZOHO.CRM.API.getRelatedRecords({ Entity: entity, RecordID: id, RelatedList: list, page: 1, per_page: 200 });
     return Array.isArray(r?.data) ? r.data : [];
+  } catch (e) { return null; }
+}
+async function emailsOf(dealId) {
+  // the proposal's Emails related list: Zoho answers { email_related_list: [...] } (not data), or nothing when there are none
+  try {
+    const r = await ZOHO.CRM.API.getRelatedRecords({ Entity: "Deals", RecordID: dealId, RelatedList: "Emails", page: 1, per_page: 200 });
+    return Array.isArray(r?.email_related_list) ? r.email_related_list : Array.isArray(r?.data) ? r.data : [];
   } catch (e) { return null; }
 }
 async function related(module, id) {
@@ -698,11 +707,13 @@ const matches = (...vals) => !S.q || vals.join(" ").toLowerCase().includes(S.q.t
 const mini = (head, body, empty) => `<table>${head}${body || `<tr><td colspan="20" class="empty">${empty}</td></tr>`}</table>`;
 
 // ---------- Home: what needs doing today on the proposals ----------
+// Michael's rule: only status Open drops to 15% after 45 days (Preparing Proposal, Open/HIGH and On Hold keep theirs), as Zoho's script
+const over45 = (x) => x.d.Stage === "Open" && x.i.daysOpen > 45;
 function renderHome() {
   const all = S.deals.map((d) => ({ d, i: propInfo(d) }));
   const open = all.filter((x) => x.i.open);
   const due = open.filter((x) => followDue(x.d)).sort((a, b) => cmp(a.d.DV_Next_Follow_Up || a.d.DV_Latest_Follow_Up || d10(a.d.Created_Time), b.d.DV_Next_Follow_Up || b.d.DV_Latest_Follow_Up || d10(b.d.Created_Time)));
-  const aged = open.filter((x) => x.i.daysOpen > 45).sort((a, b) => b.i.daysOpen - a.i.daysOpen);
+  const aged = open.filter(over45).sort((a, b) => b.i.daysOpen - a.i.daysOpen);
   const openIds = new Set(open.map((x) => x.d.id));
   const soon = new Date(Date.now() + 14 * 864e5).toLocaleDateString("en-CA");
   const expiring = S.allQuotes.filter((q) => q.Expiry && q.Expiry <= soon && openIds.has(q.Proposal?.id) && !DECLINED.includes(q.Quote_Status)).sort((a, b) => cmp(a.Expiry, b.Expiry));
@@ -717,7 +728,7 @@ function renderHome() {
           <td>${inp("Deals", d.id, "DV_Latest_Follow_Up", d.DV_Latest_Follow_Up, "date")}</td><td class="${d.DV_Next_Follow_Up && d.DV_Next_Follow_Up < today() ? "red" : ""}">${inp("Deals", d.id, "DV_Next_Follow_Up", d.DV_Next_Follow_Up, "date")}</td><td class="num">${i.daysOpen ?? ""}</td></tr>`).join(""), "Nothing due. Every open proposal has been followed up.")}
     </section>
     <div class="two">
-      <section><h2>Open over 45 days <span class="muted">counted at a lower probability</span></h2>
+      <section><h2>Open over 45 days <span class="muted">status Open, counted at 15%</span></h2>
         ${mini(`<tr><th>Proposal ID</th><th>Client</th><th>Opportunity Name</th><th class="num">Proposal Total</th><th class="num">Days Open</th><th>Status</th></tr>`,
           aged.map(({ d, i }) => `<tr><td>${dealLink(d)}</td><td>${esc(d.Account_Name?.name || "")}</td><td class="wrapc">${esc(d.Deal_Name || "")}</td><td class="num">${money(i.top)}</td><td class="num amber">${i.daysOpen}</td><td>${pill(d.Stage)}</td></tr>`).join(""), "None.")}
       </section>
@@ -828,7 +839,7 @@ function reportDefs() {
         { h: "Pipeline Value", f: money, v: (xs) => sumOf(xs, (x) => x.i.pipeline) },
         { h: "Weighted", f: money, v: (xs) => sumOf(xs, (x) => x.i.weighted) },
         { h: "Avg Days Open", v: (xs) => { const a = avgOf(xs, (x) => x.i.daysOpen); return a == null ? null : Math.round(a); } },
-        { h: "Over 45 Days", v: (xs) => xs.filter((x) => x.i.daysOpen > 45).length || null },
+        { h: "Over 45 Days", v: (xs) => xs.filter(over45).length || null },
       ],
       detail: (xs) => grid("rp", PCOLS, xs.map((x) => ({ r: x.d, i: x.i })), { open: "proposal", empty: "No open proposals." }),
     },
@@ -887,12 +898,18 @@ function draw() {
 // release) would be lost; the release draws what waited
 let pending = false, mouseAt = 0, holdTimer = null;
 const mouseHeld = () => mouseAt > 0 && Date.now() - mouseAt < 1000; // a press held over a second (or released elsewhere) stops counting
+// Dec 10: a whole date is saved, and its row redrawn, once the typing stops for a moment (it waited for the box to be left). Chrome fires
+// change on every key of a typed date (0002-12-08, 0020-…): only a 19xx/20xx date that has sat for DATE_IDLE ms is saved
+const DATE_IDLE = 1200;
+let dateKeyAt = 0, dateTimer = 0, datePaint = 0;
+const wholeDate = (v) => /^(19|20)\d\d-\d\d-\d\d$/.test(v);
+const dateBusy = (a) => Date.now() - dateKeyAt < DATE_IDLE || a.value !== (a.dataset.was ?? a.value); // typing, or not saved yet
 function paint() {
   if (mouseHeld()) { pending = true; clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (pending) paint(); }, 1010 - (Date.now() - mouseAt)); return; }
   const a = document.activeElement;
-  const busy = a?.matches?.("textarea:not([data-f])") ? !!a.value : a?.type === "date" || (a?.matches?.("input:not([type=checkbox]):not([type=radio]),select,textarea") && a.value !== (a.dataset.was ?? a.value));
-  if (busy && a.closest("#main")) { pending = true; return; }
-  const key = !a?.closest?.("#main") ? null : a.matches("[data-f]") ? `[data-m="${a.dataset.m}"][data-id="${a.dataset.id}"][data-f="${a.dataset.f}"]` : a.id === "note-text" ? "#note-text" : null; // the note box keeps its focus too
+  const busy = a?.matches?.("textarea:not([data-f]), #note-title") ? !!a.value : a?.type === "date" ? dateBusy(a) : (a?.matches?.("input:not([type=checkbox]):not([type=radio]),select,textarea") && a.value !== (a.dataset.was ?? a.value));
+  if (busy && a.closest("#main")) { pending = true; if (a.type === "date") { clearTimeout(datePaint); datePaint = setTimeout(() => { if (pending) paint(); }, DATE_IDLE + 50); } return; }
+  const key = !a?.closest?.("#main") ? null : a.matches("[data-f]") ? `[data-m="${a.dataset.m}"][data-id="${a.dataset.id}"][data-f="${a.dataset.f}"]` : a.id === "note-text" || a.id === "note-title" ? "#" + a.id : null; // the note boxes keep their focus too
   let caret = null;
   try { caret = key && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { caret = null; }
   pending = false;
@@ -936,7 +953,7 @@ function showList(mode) {
   refreshLists();
 }
 async function openDeal(id) {
-  if (S.deal?.id !== id) { S.award = new Set(); S.sure = null; S.stageAsk = null; S.history = []; S.notes = []; S.histFor = null; S.picked = null; S.numTries = 0; S.llTries = 9; if ($("#status").className === "err") say(""); }
+  if (S.deal?.id !== id) { S.award = new Set(); S.sure = null; S.stageAsk = null; S.history = []; S.notes = []; S.emails = []; S.docFiles = []; S.docFolder = ""; S.histFor = null; S.picked = null; S.numTries = 0; S.llTries = 9; if ($("#status").className === "err") say(""); }
   S.mode = "proposals"; S.view = "record";
   const cached = S.deals.find((d) => d.id === id);
   if (cached) { // draw at once from the copy here; Zoho's latest follows
@@ -997,11 +1014,12 @@ async function fetchDeal(id, full = true) {
   routine("Saved in Zoho as you type · " + time());
   if (S.history.length && S.histFor === id && !full && stageName(S.history[0].Stage) === deal.Stage) return; // a status changed here since (sent date, Lost): its history row too
   // then, behind it: status history, notes, the Client's PM list and the vendors' contacts (for the quote-request emails)
-  const [history, notes] = await Promise.all([rel("Deals", id, "Stage_History"), rel("Deals", id, "Notes")]);
+  const [history, notes, emails] = await Promise.all([rel("Deals", id, "Stage_History"), rel("Deals", id, "Notes"), emailsOf(id)]);
   if (tok !== S.tok) return;
   S.histFor = id;
   S.history = (history || []).sort((a, b) => cmp(b.Last_Modified_Time || b.Modified_Time || b.Created_Time, a.Last_Modified_Time || a.Modified_Time || a.Created_Time));
   S.notes = (notes || []).sort((a, b) => cmp(b.Created_Time, a.Created_Time));
+  S.emails = emails && emails.sort((a, b) => cmp(b.sent_time, a.sent_time));
   paint();
   const accs = [deal.Account_Name?.id, ...new Set(quotes.map((q) => q.Vendor?.id))].filter((x) => x && !S.contacts[x]);
   if (accs.length) { await Promise.all(accs.map((a) => contactsOf(a))); if (tok === S.tok) paint(); }
@@ -1097,8 +1115,6 @@ const lookupPick = (kind, acc, m, id, f, current, placeholder) => `<span class="
 const zohoBtn = (ent, id, what = "Open in Zoho: attachments, notes, history") => `<button class="ico" data-zoho="${id}" data-ent="${ent}" title="${esc(what)}">↗</button>`;
 
 // the client's locations, one click away from City - State (a recurring site: a plant, a landfill, a township office)
-const sitesBtn = (d) => (d.Account_Name && locsOf(d.Account_Name.id).some((l) => l.Address_City)
-  ? `<span class="pick inline sites"><button type="button" class="ico" data-sites="${d.id}" title="Use one of ${esc(d.Account_Name.name)}'s locations">⌖</button><div class="opts"></div></span>` : "");
 // a Client's PM who has left the client: the proposal keeps them (history), with a note of where they are now
 function pmMoved(d, html) {
   const pm = d.Contact_Name?.id, list = S.contacts[d.Account_Name?.id];
@@ -1132,9 +1148,9 @@ function requestMail(q, v) {
 }
 // Award: the versions the client awarded (ticked) close the proposal as DVT Won; Zoho makes one project per Awarded version.
 // Only a version with a Proposal Total that is not Withdrawn can be awarded: a tick left on one that has since lost its
-// price or been Withdrawn is dropped (and an armed Confirm with it), so Award never sends it. The Acquisition Platform (or an
-// imported version's Sensor Type) sets the project number's letter (P, D, M, S, O): without one Zoho would guess P - Plane
-const hasPlatform = (v) => listOf(v.Acquisition_Platform).length > 0 || !!v.Sensor_Type;
+// price or been Withdrawn is dropped (and an armed Confirm with it), so Award never sends it. The Acquisition Platform sets the
+// project number's letter (P, D, M, S, O): without one Zoho would guess P - Plane. (The old Sensor Type left the version page Dec 10)
+const hasPlatform = (v) => listOf(v.Acquisition_Platform).length > 0;
 const canAward = (v) => !!num(v[V.price]) && v.Status !== "Withdrawn" && hasPlatform(v);
 function awardIdsNow() {
   for (const v of S.versions) if (S.award.has(v.id) && !canAward(v)) { S.award.delete(v.id); if (S.sure === "award") S.sure = null; }
@@ -1146,19 +1162,19 @@ function awardButton(ids, total) {
 }
 // the column widths of the record tables (fixedHead): they fit a 1200px widget. The columns without a width share the rest:
 // the Summary's Proposal Title and two vendor columns, the Versions' Proposal Title, the acquisition quotes' Vendor and Sensor
-const SUM_COLS = [["Version ID", 72], ["Proposal Title"], ["Proposal Total", 76, "num"], ["$/Acre or $/Mile", 72, "num", "Proposal Total ÷ Mapping Acres, or ÷ Linear Miles for a linear version"],
+const SUM_COLS = [["Version ID", 72], ["Proposal Title"], ["Proposal Total", 76, "num"], ["$/Acre or $/Mile", 92, "num", "Proposal Total ÷ Mapping Acres, or ÷ Linear Miles for a linear version"],
   ["Mapping Acres or Linear Miles", 96, "num"], ["Acq Cost", 72, "num", "The selected acquisition quotes, added up"], ["Mapping Cost", 72, "num", "The selected mapping quote"],
   ["Contribution Margin", 84, "num", "Proposal Total − (Acq Cost + Mapping Cost)"], ["CM %", 50, "num", "Contribution Margin ÷ Proposal Total"], ["Version Status", 112],
   ["Acquisition Vendor"], ["Mapping Vendor"], ["DVT Project #", 100, "", "The project made when the version was awarded: click to open it"]];
 const VER_COLS = [["Award", 40, "c", "Awarded by the client: tick the versions, then Award ticked"], ["Version ID", 70], ["Proposal Title"], ["Proposal Total", 70, "num"],
   ["$/Acre", 54, "num", "Proposal Total ÷ Mapping Acres"], ["Mapping Acres", 54, "num"], ["Linear Miles", 48, "num"], ["Linear Width (ft)", 56, "num"],
   ["$/Linear Mile", 66, "num", "Proposal Total ÷ Linear Miles (N/A when the version is not linear)"], ["Proposal Deliverables", "lst"], ["Acquisition Platform", "lst"], ["Sensor Technology", "lst"],
-  ["Version Status", 112, "", "Awarded comes only from Award"], ["Version Request\u00a0Date", 76], ["Due Date", 74], ["Proposal Sent Date", 74, "", "Typing it marks the version Submitted (and the opportunity Open)"], ["", 46]];
+  ["Version Status", 112, "", "Awarded comes only from Award"], ["Version Request\u00a0Date", 76], ["Due Date", 74], ["Proposal Sent Date", 74, "", "Typing it marks the version Submitted (and the opportunity Open)"], ["", 66]];
 const ACQ_COLS = [["Selected", 52, "c", "The quotes DroneView would use: several may be selected, their costs are added"], ["Vendor"], ["Sensor", 0, "", "The vendor's sensor (from its Sensors on the Company page), or the Sensor Technology"], ["Cost", 72, "num"],
   ["$/Flight Acre", 62, "num", "Cost ÷ this quote's Flight Acres"], ["Frame Count", 54, "num"], ["GSD (cm)", 52, "num"], ["LiDAR PPSM", 56, "num"], ["Flight Acres", 62, "num"],
-  ["Quote Date Received", 80], ["Status", 114], ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
+  ["Quote Date Received", 80], ["Quote Expiry", 80, "", "The date the vendor's price runs out: Home lists the ones due within 14 days"], ["Status", 114], ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
 const MAP_COLS = [["Selected", 52, "c", "The quote DroneView would use: one per version"], ["Vendor"], ["Cost", 72, "num"], ["$/Acre", 62, "num", "Cost ÷ this version's Mapping Acres"],
-  ["$/Linear Mile", 66, "num", "Cost ÷ this version's Linear Miles (N/A when the version is not linear)"], ["Turnaround Days", 72, "num"], ["Quote Date Received", 80], ["Status", 114],
+  ["$/Linear Mile", 66, "num", "Cost ÷ this version's Linear Miles (N/A when the version is not linear)"], ["Turnaround Days", 72, "num"], ["Quote Date Received", 80], ["Quote Expiry", 80, "", "The date the vendor's price runs out: Home lists the ones due within 14 days"], ["Status", 114],
   ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
 function renderProposal() {
   const d = S.deal;
@@ -1171,6 +1187,7 @@ function renderProposal() {
   const awardIds = awardIdsNow();
   const awardTotal = sumOf(S.versions.filter((v) => awardIds.includes(v.id)), (v) => num(v[V.price]));
   const noteBox = $("#note-text"), draft = noteBox?.dataset.deal === d.id ? noteBox.value : ""; // a note being typed survives the redraw
+  const titleBox = $("#note-title"), titleDraft = titleBox?.dataset.deal === d.id ? titleBox.value : "";
   const addonDeals = S.deals.filter((x) => x.Parent_Project && projects.some((p) => p.id === x.Parent_Project.id)); // add-on proposals on this one's project(s)
   const projOf = (v) => projects.find((p) => p.Version?.id === v.id);
   const picked = S.versions.find((v) => v.id === S.picked);
@@ -1186,8 +1203,8 @@ function renderProposal() {
     <div class="grid3">
       ${fld("Proposal ID", calc(esc(d.Proposal_Number || "")), "Set by Zoho: the year and a running number")}
       ${fld("Opportunity Name", inp("Deals", d.id, "Deal_Name", d.Deal_Name))}
-      ${fld("City - State", `<span class="cs">${inp("Deals", d.id, "City", d.City, "", "", 'placeholder="City"')}${stateSel(d)}${sitesBtn(d)}</span>`,
-        d.LAT != null && d.LONG != null ? `LAT ${d.LAT}, LONG ${d.LONG}: from the client's location, else an earlier proposal or a company location in the same City and State, else Zoho's map lookup` : "LAT/LONG come from the client's location, else an earlier proposal or a company location in the same City and State, else Zoho's map lookup (none found yet)")}
+      ${fld("City - State", `<span class="cs">${inp("Deals", d.id, "City", d.City, "", "", 'placeholder="City"')}${stateSel(d)}</span>`,
+        d.LAT != null && d.LONG != null ? `Type the City and pick the State. LAT ${d.LAT}, LONG ${d.LONG}: filled by Zoho from the City and State` : "Type the City and pick the State: Zoho fills LAT/LONG from them (none found yet)")}
       ${fld("Opportunity Status", won ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage").filter((x) => x !== "DVT Won"), false), won ? "Set by Award on the versions" : "DVT Won comes only from Award on the versions")}
       ${locked // won: the tick can no longer renumber or link the project, so it is read-only; more work is "+ Add-on proposal" (Dec 8)
         ? fld("Add On", `<span class="cs">${calc(addOn ? `Yes${parent?.name ? " · " + esc(parent.name) : ""}` : "No")}${addOn && d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : ""}</span>`, "Won: for more work on this job use + Add-on proposal. To correct an old award, ask an administrator (Zoho's Deal and Project pages)")
@@ -1213,7 +1230,7 @@ function renderProposal() {
     return `<tr class="click${v.id === S.picked ? " sel" : ""}" data-v="${v.id}">
       <td><b>${esc(fullVer(v))}</b></td><td title="${esc(v.Name)}">${esc(v.Name)}</td>
       <td class="num">${money(v[V.price])}</td>
-      <td class="num">${c.linear ? (c.perMile != null ? money(c.perMile) + "/mi" : "") : c.perAcre != null ? money(c.perAcre) + "/ac" : ""}</td>
+      <td class="num">${c.linear ? (c.perMile != null ? rate(c.perMile) + "/mi" : "") : c.perAcre != null ? rate(c.perAcre) + "/ac" : ""}</td>
       <td class="num">${c.linear ? plain(c.miles) + " mi" : acres ? plain(acres) + " ac" : ""}</td>
       <td class="num">${money(c.acq)}</td><td class="num">${money(c.map)}</td><td class="num"><b>${money(c.cm)}</b></td><td class="num">${pct(c.cmPct)}</td>
       <td>${pill(v.Status || "Preparing Proposal")}</td>
@@ -1252,7 +1269,7 @@ function renderProposal() {
       <td class="d">${inp(VER, v.id, "Date_of_Proposal", v.Date_of_Proposal, "date")}</td>
       <td class="d">${inp(VER, v.id, "Due_Date", v.Due_Date, "date")}</td>
       <td class="d">${inp(VER, v.id, "Proposal_Sent_Date", v.Proposal_Sent_Date, "date")}</td>
-      <td class="c act"${canDel ? "" : ` title="${keep}"`}>${locked ? "" : `<button class="ico" data-dup="${v.id}" title="Duplicate: a new version (a revision) with this version's fields and quotes">⧉</button>`}${!canDel ? "" : S.sure === "delv:" + v.id ? `<button class="red" data-delv="${v.id}" title="Deletes this version and its quotes">Delete?</button>` : `<button class="ico" data-delv="${v.id}" title="Delete this version (and its quotes)">✕</button>`}</td>
+      <td class="c act"${canDel ? "" : ` title="${keep}"`}>${zohoBtn(VER, v.id, `Open the version ${esc(v.Version_Code || "")} in Zoho: its quote tables, attachments, history`)}${locked ? "" : `<button class="ico" data-dup="${v.id}" title="Duplicate: a new version (a revision) with this version's fields and quotes">⧉</button>`}${!canDel ? "" : S.sure === "delv:" + v.id ? `<button class="red" data-delv="${v.id}" title="Deletes this version and its quotes">Delete?</button>` : `<button class="ico" data-delv="${v.id}" title="Delete this version (and its quotes)">✕</button>`}</td>
     </tr>`;
   }).join("");
   const versions = `
@@ -1286,6 +1303,7 @@ function renderProposal() {
         <td class="num">${miles > 0 ? (t != null ? rate(t / miles) : "") : '<span class="muted" title="Not linear: this version has no Linear Miles">N/A</span>'}</td>
         <td class="num">${inp(QUO, q.id, "Turnaround_Days", q.Turnaround_Days, "int")}</td>`}
         <td class="d">${inp(QUO, q.id, "Quote_Date", q.Quote_Date, "date")}</td>
+        <td class="d">${inp(QUO, q.id, "Expiry", q.Expiry, "date")}</td>
         <td>${sel(QUO, q.id, "Quote_Status", q.Quote_Status, qStatuses)}</td>
         <td class="c"><a class="mail" data-req="${q.id}" href="${esc(requestMail(q, picked))}" target="_blank" rel="noopener" title="Gmail opens with the request filled in${q.Quote_Status ? "" : "; the status becomes Quote Requested"}">✉ Email</a></td>
         <td class="c">${zohoBtn(QUO, q.id, `Open the quote in Zoho${qid ? " (Quote ID " + qid + ")" : ""}: attach the vendor's PDF there`)}</td>
@@ -1295,23 +1313,80 @@ function renderProposal() {
     const chosen = list.filter((q) => q.Selected);
     return `<section><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${won ? " · <b>Won: the selection is locked</b> (it was copied to the project)" : ""}</span>
       <span class="r">${won || !picked ? "" : `<span class="pick inline"><input data-pick="companies" data-act="newquote:${type}" placeholder="+ Quote: type a vendor" autocomplete="off"><div class="opts"></div></span>`}</span></h2>
-      <div class="qscroll"><table class="ft" style="min-width:${acq ? 960 : 780}px">${fixedHead(cols)}${body}</table></div></section>`;
+      <div class="qscroll"><table class="ft" style="min-width:${acq ? 1040 : 860}px">${fixedHead(cols)}${body}</table></div></section>`;
   };
 
   const histRows = S.history.map((h) => `<tr><td>${fmtD(d10(h.Last_Modified_Time || h.Modified_Time || h.Created_Time))}</td><td>${pill(stageName(h.Stage))}</td><td>${esc(h.Modified_By?.name || h.modified_by?.name || h.Created_By?.name || "")}</td></tr>`).join("");
-  const notes = S.notes.map((n) => `<div class="note">${esc(n.Note_Content || n.Note_Title || "")}<div class="muted">${fmtD(d10(n.Created_Time))} · ${esc(n.Owner?.name || n.Created_By?.name || "")}</div></div>`).join("");
+  const notes = S.notes.map((n) => `<div class="note">${n.Note_Title && n.Note_Content ? `<b>${esc(n.Note_Title)}</b> ` : ""}${esc(n.Note_Content || n.Note_Title || "")}<div class="muted">${fmtD(d10(n.Created_Time))} · ${esc(n.Owner?.name || n.Created_By?.name || "")}</div></div>`).join("");
+  // the proposal's emails, as Zoho keeps them: sent from Zoho (Send Email) or synced from a mailbox connected to Zoho.
+  // The ✉ Email links on the quotes open Gmail, so those emails are not here unless that Gmail is connected to Zoho.
+  const mailWho = (a) => (Array.isArray(a) ? a : a ? [a] : []).map((x) => x.user_name || x.email || "").filter(Boolean).join(", ");
+  const mailRows = S.emails.map((m) => `<tr title="${esc([m.from?.email, ...(m.to || []).map((x) => x.email)].filter(Boolean).join(" → "))}"><td>${fmtD(d10(m.sent_time))}</td><td>${m.sent ? "Sent" : "Received"}</td><td>${esc(m.sent ? mailWho(m.to) : mailWho(m.from))}</td><td>${esc(m.subject || "(no subject)")}${m.has_attachment ? ' <span class="muted" title="Has an attachment">+ file</span>' : ""}</td></tr>`).join("");
   $("#main").innerHTML = `${opp}${summary}${versions}
   ${quoteTable("Acquisition")}
   ${quoteTable("Mapping")}
-  <div class="two">
+  ${docsSection(d)}
+  <div class="three">
     <section><h2>Notes and follow-ups <span class="muted">Latest follow up ${fmtD(d.DV_Latest_Follow_Up) || "none yet"} · a note sets it to today</span></h2>
-      <div style="display:flex;gap:4px;padding:4px 6px"><textarea id="note-text" data-deal="${d.id}" placeholder="What happened: call, email, client feedback…">${esc(draft)}</textarea><button id="add-note" style="align-self:flex-end">Add note</button></div>
+      <div style="display:flex;gap:4px;padding:4px 6px"><div style="flex:1;display:flex;flex-direction:column;gap:4px"><input id="note-title" data-deal="${d.id}" value="${esc(titleDraft)}" placeholder="Title (blank: Follow up)" maxlength="120"><textarea id="note-text" data-deal="${d.id}" placeholder="What happened: call, email, client feedback…">${esc(draft)}</textarea></div><button id="add-note" style="align-self:flex-end">Add note</button></div>
       ${notes || `<div class="empty">No notes yet.</div>`}
     </section>
-    <section><h2>Opportunity Status history <span class="muted">each change of Opportunity Status: when, the new status, and who changed it (kept by Zoho)</span></h2>
+    <section><h2>Emails <span class="muted">sent and received on this proposal, kept by Zoho</span><span class="r">${zohoBtn("Deals", d.id, "Open the proposal in Zoho to read an email in full or send one")}</span></h2>
+      ${S.emails === null ? `<div class="empty">Emails could not be loaded.</div>` : mini(`<tr><th>Date</th><th></th><th>With</th><th>Subject</th></tr>`, mailRows, "No emails yet. Emails sent from Zoho, or from a mailbox connected to Zoho, show here.")}
+    </section>
+    <section><h2>Opportunity Status history <span class="muted" title="Each change of Opportunity Status: when, the new status, and who changed it (kept by Zoho)">each change, kept by Zoho</span></h2>
       ${mini(`<tr><th>Date</th><th>Status</th><th>By</th></tr>`, histRows, "No changes yet.")}
     </section>
   </div>`;
+}
+
+// ---------- Documents: the proposal's Google Drive Documents subform ----------
+// A row = Destination Folder (Contracts, Project Limits, Proposals, Deliverables) + the file (Proposal Documents). Folder Url
+// and Folder Link ID are set by the back end (the link is shown, the ID never). The chosen files are kept in S.docFiles, so a
+// redraw while the user picks the folder does not lose them
+const DOC_FOLDERS = ["Contracts", "Project Limits", "Proposals", "Deliverables"];
+const docFolders = () => { const l = picklist("Google_Drive_Documents", "Destination_Subfolder"); return l.length ? l : DOC_FOLDERS; };
+function docsSection(d) {
+  const docs = Array.isArray(d.Google_Drive_Documents) ? d.Google_Drive_Documents : [];
+  const fileOf = (r) => (Array.isArray(r.Proposal_Documents) ? r.Proposal_Documents : []).map((f) => f.file_Name || f.File_Name__s || f.name || "file").join(", ");
+  const url = (u) => (u ? (/^https?:\/\//i.test(u) ? u : "https://" + u) : "");
+  const rowsHtml = docs.map((r) => `<tr><td>${esc(r.Destination_Subfolder && r.Destination_Subfolder !== "-None-" ? r.Destination_Subfolder : "")}</td><td>${esc(fileOf(r))}</td><td>${r.Folder_Url ? `<a class="mail" href="${esc(url(r.Folder_Url))}" target="_blank" rel="noopener" title="Open the Drive folder in a new tab">Open folder</a>` : '<span class="muted" title="Set once the file is in Google Drive">pending</span>'}</td><td>${fmtD(d10(r.Created_Time || r.Modified_Time))}</td></tr>`).join("");
+  const n = (S.docFiles || []).length, busy = S.docBusy;
+  return `<section><h2>Documents <span class="muted">files added here go on the proposal's Google Drive Documents in Zoho</span>
+    <span class="r"><select id="doc-folder" title="The Drive subfolder the file goes in"><option value="">Destination folder</option>${docFolders().map((f) => `<option${f === S.docFolder ? " selected" : ""}>${esc(f)}</option>`).join("")}</select>
+    <label class="btnlike" title="Choose one or more files"><input type="file" id="doc-file" multiple style="display:none">${n ? n + (n === 1 ? " file" : " files") + " chosen" : "Choose files"}</label>
+    <button id="doc-add" class="green"${busy ? " disabled" : ""}>${busy ? "Uploading…" : "Add files"}</button>${zohoBtn("Deals", d.id, "Open the proposal in Zoho to see or remove its documents")}</span></h2>
+    ${mini(`<tr><th style="width:130px">Destination Folder</th><th>File</th><th style="width:96px">Drive</th><th style="width:90px">Added</th></tr>`, rowsHtml, "No documents yet. Pick the destination folder, choose the files and click Add files.")}
+  </section>`;
+}
+async function addDocs() {
+  const d = S.deal, folder = S.docFolder, files = S.docFiles || [];
+  if (!d) return;
+  if (!folder) return say("Pick the destination folder first", true);
+  if (!files.length) return say("Choose the files first", true);
+  if (files.some((f) => f.size > 20 * 1024 * 1024)) return say("A file is over 20 MB, which Zoho does not take: add it in Google Drive", true);
+  S.docBusy = true; paint();
+  try {
+    const ids = [];
+    for (const f of files) {
+      say(`Uploading ${f.name}…`);
+      if (!ZOHO.CRM.API.uploadFile) return say("This Zoho screen cannot upload files: add them on the proposal in Zoho", true);
+      const r = await ZOHO.CRM.API.uploadFile({ CONTENT_TYPE: "multipart", PARTS: [{ headers: { "Content-Disposition": "file;" }, content: "__FILE__" }], FILE: { fileParam: "content", file: f } }).catch((e) => e);
+      const id = r?.data?.[0]?.details?.id;
+      if (!id) { zohoSaid(r); return say(`${f.name} could not be uploaded${ids.length ? ` (${ids.length} uploaded before it were not added)` : ""}`, true); }
+      ids.push(id);
+    }
+    // the subform is saved whole: the rows already there are kept by their id, one new row per file
+    const deal = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: d.id }).catch((e) => e))[0];
+    if (!deal?.id) return say("Could not read the proposal from Zoho: the files were not added. Try again", true);
+    const keep = (deal.Google_Drive_Documents || []).map((r) => ({ id: r.id }));
+    const add = ids.map((id) => ({ Destination_Subfolder: folder, Proposal_Documents: [{ file_id: id }] }));
+    const u = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: { id: d.id, Google_Drive_Documents: [...keep, ...add] }, Trigger: ["workflow"] }).catch((e) => e);
+    if (!ok(u)) return zohoSaid(u);
+    S.docFiles = []; S.docFolder = "";
+    say(`Added ${ids.length} ${ids.length === 1 ? "file" : "files"} to ${folder} · ` + time());
+    await fetchDeal(d.id);
+  } finally { S.docBusy = false; paint(); }
 }
 
 // ---------- one project: the job's row of the Projects and Jobs sheets, on one screen ----------
@@ -1339,6 +1414,7 @@ function renderProject() {
   const kids = S.allProjects.filter((x) => x.Parent_Project?.id === p.id).sort((a, b) => cmp(a.Name, b.Name));
   const parent = p.Parent_Project ? S.allProjects.find((x) => x.id === p.Parent_Project.id) : null;
   const projLink = (x, label) => `<button class="link" data-goproject="${x.id}" title="Open the project">${esc(label || x.Name)}</button>`;
+  const pv = (p.Version && S.allVersions.find((x) => x.id === p.Version.id)) || {}, linMi = num(pv.Linear_Miles); // a linear job's miles
   const folder = p.Project_Folder ? (/^https?:\/\//i.test(p.Project_Folder) ? p.Project_Folder : "https://" + p.Project_Folder) : "";
   const project = `
   <section><h2>Project <span class="muted">${figs}</span><span class="r">${zohoBtn(PROJ, p.id, "Open the project in Zoho: attachments, notes, history")}</span></h2>
@@ -1352,7 +1428,7 @@ function renderProject() {
       ${fld("DVT PM", userSel(p, PROJ))}
       ${fld("Proposal", calc(`${d ? `<button class="link" data-goproposal="${d.id}" title="Open the proposal">${esc(d.Proposal_Number || d.Deal_Name || "")}</button>` : esc(p.Proposal?.name || "")} ${p.Version?.name ? `<span class="muted">version ${esc(p.Version.name)}</span>` : ""}`), "The proposal and the version this project was awarded from")}
       ${fld("City - State", `<span class="cs">${P("City", "", 'placeholder="City"')}${P("State", "", 'placeholder="State" style="width:96px;flex:none"')}</span>`)}
-      ${fld("Acres", P("Acres", "num"))}
+      ${fld(linMi > 0 ? "Acres - Linear Miles" : "Acres", linMi > 0 ? `<span class="cs">${P("Acres", "num")}<span class="calc num" style="flex:none" title="Linear Miles of the awarded version ${esc(pv.Name || "")} (Zoho's Project has no miles field)">${grouped(linMi)} mi</span></span>` : P("Acres", "num"))}
       ${fld("Award Date", P("Award_Date", "date"))}
       ${fld("Project folder", `<span class="cs">${P("Project_Folder", "", 'placeholder="paste the Drive folder link"')}${folder ? `<a class="mail" href="${esc(folder)}" target="_blank" rel="noopener" title="Open the folder in a new tab">Open</a>` : ""}</span>`)}
       ${fld("Status note", `<textarea data-m="${PROJ}" data-id="${p.id}" data-f="Status_Comments" placeholder="Where the job stands: awaiting control, sent to the sub, qcing…">${esc(p.Status_Comments || "")}</textarea>`, "The sheet's Status column. Saved when you leave the box (Ctrl or Cmd + Enter)", "tall")}
@@ -1777,7 +1853,7 @@ async function deleteQuoteNow(q) {
 // with its quotes. Status, dates and sent date always start fresh: Preparing Proposal, requested today (or the proposal's
 // later request date), due two days after that, not sent
 const COPY_VER = ["Name", "Price", "Mapping_Acres", "Flight_Acres", "Linear_Miles", "Linear_Width_ft", "Proposal_Deliverables", "Acquisition_Platform", "Sensor_Technology",
-  "Project_Type", "Sensor_Type", "Project_Deliverables", "PID_or_Targets"]; // Name = the Title, Price = the Value (see FMAP)
+  "PID_or_Targets"]; // Name = the Title, Price = the Value (see FMAP)
 const filled = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
 function newVersionData(d, src) {
   const start = [d10(d.Proposal_Request_Date), today()].filter(Boolean).sort().pop();
@@ -2070,10 +2146,18 @@ document.addEventListener("change", async (e) => {
   const el = e.target;
   if (el.closest("#mspop")) return; // the multi-select box saves when it closes
   if (el.id === "only") { S.only[S.mode] = el.checked; return draw(); } // Proposals: Open only; Projects: Hide completed
+  if (el.id === "doc-folder") { S.docFolder = el.value; return; }
+  if (el.id === "doc-file") { S.docFiles = [...(el.files || [])]; return paint(); }
   if (el.dataset.award) { if (el.checked) S.award.add(el.dataset.award); else S.award.delete(el.dataset.award); S.sure = null; return paint(); }
   if (el.matches('select[data-m="Deals"][data-f="Stage"]')) return stageChosen(el);
   if (el.matches(`select[data-m="${QUO}"][data-f="Quote_Status"]`)) return statusChosen(el);
-  // a date box is not saved here: Chrome fires change on every key of a typed date (0002-12-08, 0020-…); it saves on blur or Enter
+  // a date box: saved once the typing stops (see DATE_IDLE), or on blur, Enter or Tab
+  if (el.matches("input[type=date][data-f]")) {
+    const v = el.value;
+    clearTimeout(dateTimer);
+    dateTimer = setTimeout(() => { if (el.isConnected && el.value === v && wholeDate(v) && v !== el.dataset.was) save(el); }, DATE_IDLE);
+    return;
+  }
   if (el.matches("select[data-f], input[type=checkbox][data-f]")) return save(el);
   if (el.matches("input[data-select]")) { // Selected: a tick box (acquisition, several) or a radio (mapping, one)
     const q = S.quotes.find((x) => x.id === el.dataset.select);
@@ -2111,12 +2195,14 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (el.id === "np-name" && e.key === "Enter") return $("#np-create").click();
+  if (el.id === "note-title" && e.key === "Enter") { e.preventDefault(); return $("#note-text")?.focus(); } // title, then the note
   if (el.matches("textarea[data-f]")) { // Comments: Enter is a new line; Ctrl or Cmd + Enter saves, Esc puts the text back
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) el.blur();
     if (e.key === "Escape") { el.value = el.dataset.was ?? el.value; el.blur(); }
     return;
   }
   if (!el.matches("input[data-f]")) return;
+  if (el.type === "date") dateKeyAt = Date.now();
   if (e.key === "Tab" && el.type === "date") { // Chrome's Tab goes month, day, year, then the box's own calendar icon, all still inside the box (no blur, so
     // no save yet): a whole date is saved as Tab is pressed, and Tab itself is left alone. The screen is not redrawn while a date box has the focus
     if (/^(19|20)\d\d-\d\d-\d\d$/.test(el.value) && el.value !== el.dataset.was) save(el);
@@ -2135,7 +2221,7 @@ window.addEventListener("scroll", (e) => { if (MS.open && !e.target.closest?.("#
 window.addEventListener("resize", () => msPlace());
 // a button that creates something works once per click: while Zoho answers it is locked, so a double click (or a
 // keypress on the focused button) cannot add the record twice
-const ONCE = ["addv", "np-create", "add-note", "award-go"];
+const ONCE = ["addv", "np-create", "add-note", "award-go", "doc-add"];
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button,tr,th,a,input,label") || e.target;
   const once = ONCE.includes(t.id) || t.dataset.addon || t.dataset.dup || t.dataset.stagego || t.dataset.delv || t.dataset.delq;
@@ -2224,16 +2310,19 @@ async function onClick(e, t) {
   }
   if (t.id === "quotation") { S.view = "quote"; return draw(); }
   if (t.id === "print") return window.print();
+  if (t.id === "doc-add") return addDocs();
   if (t.id === "add-note") {
     const txt = $("#note-text").value.trim(), dealId = S.deal.id; // the proposal the note is for, even if another is opened meanwhile
+    const title = ($("#note-title")?.value || "").trim() || "Follow up"; // the user's own title; blank keeps the old default
     if (!txt) return say("Type the note first", true);
     say("Saving note…");
-    const r = await ZOHO.CRM.API.addNotes({ Entity: "Deals", RecordID: dealId, Title: "Follow up", Content: txt }).catch((x) => x);
+    const r = await ZOHO.CRM.API.addNotes({ Entity: "Deals", RecordID: dealId, Title: title, Content: txt }).catch((x) => x);
     if (!ok(r)) return zohoSaid(r);
     if (S.deal?.id === dealId) {
-      S.notes.unshift({ Note_Content: txt, Created_Time: new Date().toISOString(), Owner: { name: "you" } });
-      const box = $("#note-text");
+      S.notes.unshift({ Note_Title: title, Note_Content: txt, Created_Time: new Date().toISOString(), Owner: { name: "you" } });
+      const box = $("#note-text"), tbox = $("#note-title");
       if (box) box.value = "";
+      if (tbox) tbox.value = "";
     }
     return saveValue("Deals", dealId, "DV_Latest_Follow_Up", today());
   }
@@ -2260,15 +2349,12 @@ async function onClick(e, t) {
     let layout = S.deals.find((d) => d.Layout?.id)?.Layout?.id;
     if (!layout) layout = ((await ZOHO.CRM.META.getLayouts({ Entity: "Deals" }))?.layouts || []).find((l) => l.name === "Standard")?.id;
     // Closing_Date here is the Proposal Due Date (FMAP): today + 2; Next Follow Up today + 9
-    // City and State start from the client's only location, else its Headquarters: a default shown on the screen, changed when the site is elsewhere
-    const home = homeLoc(S.newClient), hst = home ? dealState(home.Address_State_Province) : "";
-    const site = home ? { City: home.Address_City, ...(hst ? { Opportunity_State: hst } : {}), ...locLL(home) } : {};
-    const client = S.accounts.find((a) => a.id === S.newClient)?.Account_Name || "the client";
+    // City and State are typed on the proposal (Dec 9: the Locations master is for vendors only, so nothing is copied from the client)
+    const site = {};
     const id = await insert("Deals", { Deal_Name: name, Stage: "Preparing Proposal", Closing_Date: addDays(today(), 2), Proposal_Request_Date: today(), Opportunity_Type: "New Opportunity", Add_On_Opportunity: false, Account_Name: S.newClient, DV_Next_Follow_Up: addDays(today(), 9), ...site, ...(layout ? { Layout: { id: layout } } : {}) }, "proposal");
     if (!id) return;
     $("#newform").style.display = "none"; $("#np-name").value = ""; document.querySelector('[data-act="newclient"]').value = ""; S.newClient = null;
     await openNew(id); // then version .1
-    if (home) { say(`City, State from ${client}'s ${home.Location_Type === "Headquarters" ? "HQ" : "location"} (${locCS(home)}). Site elsewhere? Change them or use ⌖`); S.holdNote = Date.now() + 2e4; }
     return;
   }
 }
