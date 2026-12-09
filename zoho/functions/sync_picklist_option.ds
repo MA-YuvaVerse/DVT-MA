@@ -2,7 +2,7 @@ void automation.sync_picklist_option(String recId)
 {
 // Picklist module (Name = the option, Field Name = which list) -> adds the option to every multi-select that shows that list.
 // Never removes or renames an option (a renamed record adds its new name; tidy old ones in Setup > Modules and Fields).
-// Needs the connection "dvt_crm_fields" (Zoho OAuth, scopes ZohoCRM.settings.fields.ALL and ZohoCRM.modules.ALL).
+// Needs the connection "dvt_crm" (Zoho OAuth, scopes ZohoCRM.settings.fields.ALL and ZohoCRM.modules.ALL).
 rec = zoho.crm.getRecordById("Picklist",recId.toLong());
 if(rec.get("id") == null)
 {
@@ -34,7 +34,7 @@ targets.add({"m":"Acquisition_Vendor_Sensor","f":"Sensor_Technology"});
 targets.add({"m":"Vendor_Quotes","f":"Sensor_Technology"});
 targets.add({"m":"Acquisition_Vendor_Quotes","f":"Sensor_Technology"});
 }
-// the API host: production first, then the sandbox (the same function works in both)
+// the API host: www works with the connection's own org (sandbox or production); the sandbox host is the fallback
 base = "";
 hosts = List();
 hosts.add("https://www.zohoapis.com/crm/v8");
@@ -47,7 +47,7 @@ t = invokeurl
 [
 	url :host + "/settings/fields?module=Picklist"
 	type :GET
-	connection:"dvt_crm_fields"
+	connection:"dvt_crm"
 ];
 if(t.get("fields") != null)
 {
@@ -57,7 +57,7 @@ base = host;
 }
 if(base == "")
 {
-info "sync_picklist_option: the connection dvt_crm_fields could not read the field settings";
+info "sync_picklist_option: the connection dvt_crm could not read the field settings";
 return;
 }
 for each tg in targets
@@ -68,7 +68,7 @@ r = invokeurl
 [
 	url :base + "/settings/fields?module=" + m
 	type :GET
-	connection:"dvt_crm_fields"
+	connection:"dvt_crm"
 ];
 fid = "";
 have = false;
@@ -80,7 +80,7 @@ if(fd.get("api_name") == api)
 fid = fd.get("id").toString();
 for each pv in ifnull(fd.get("pick_list_values"),List())
 {
-keep.add({"id":pv.get("id")});
+keep.add({"id":pv.get("id"),"display_value":pv.get("display_value"),"actual_value":pv.get("actual_value")});
 if(ifnull(pv.get("display_value"),"").trim().equalsIgnoreCase(val) || ifnull(pv.get("actual_value"),"").trim().equalsIgnoreCase(val))
 {
 have = true;
@@ -107,7 +107,7 @@ u = invokeurl
 	url :base + "/settings/fields/" + fid + "?module=" + m
 	type :PATCH
 	parameters:body.toString()
-	connection:"dvt_crm_fields"
+	connection:"dvt_crm"
 ];
 info "sync_picklist_option: " + m + "." + api + " + " + val + " -> " + u;
 }
