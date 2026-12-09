@@ -1,124 +1,223 @@
 void automation.vendor_quote_automation(String vqId)
 {
-	// Vendor Quotes create/edit -> matching row in the Scope/Version's Acquisition or Mapping quote table.
-	// Edited record: its row is updated. New record (no row yet): a row is added and linked to it - never duplicated.
-	vq = zoho.crm.getRecordById("Vendor_Quotes",vqId.toLong());
-	if(vq.get("id") == null || vq.get("Scope_Version") == null)
+// Vendor Quotes create/edit: 1) the quote -> its row in the Scope/Version's Acquisition or Mapping quote table.
+// Edited record: its row is updated. New record (no row yet): a row is added and linked to it - never duplicated.
+// 2) the quote's own Status is tidied (legacy value, Selected / Alternate, Quote Received) in one update without the trigger,
+// before the version save (Dec 9), so the version's script copies the tidied Status to the row.
+vq = zoho.crm.getRecordById("Vendor_Quotes",vqId.toLong());
+if(vq.get("id") == null || vq.get("Scope_Version") == null)
+{
+	return;
+}
+if(ifnull(vq.get("Sync_Status"),"") == "Removed from Version")
+{
+	return;
+}
+verId = vq.get("Scope_Version").get("id").toString();
+rec = zoho.crm.getRecordById("Scope_Versions",verId.toLong());
+kind = ifnull(vq.get("Quote_Type"),"Acquisition");
+if(kind == "Mapping")
+{
+	sf = "Mapping_Quotes";
+	lk = "Map_Quote_ID";
+}
+else
+{
+	sf = "Acquisition_Vendor_Quotes";
+	lk = "Acq_Quote_ID";
+}
+rows = ifnull(rec.get(sf),List());
+// Dec 8: a quote's sensor must be one the quote's vendor flies (Sensors master, Vendor = the quote's vendor).
+// A vendor change after the sensor was picked would leave a stranger's sensor on the quote: it is cleared.
+if(vq.get("Acquisition_Sensor") != null)
+{
+	sen = zoho.crm.getRecordById("Acquisition_Vendor_Sensor",vq.get("Acquisition_Sensor").get("id").toLong());
+	senV = "";
+	if(sen.get("Company") != null)
 	{
-		return;
+		senV = sen.get("Company").get("id").toString();
 	}
-	if(ifnull(vq.get("Sync_Status"),"") == "Removed from Version")
-	{
-		return;
-	}
-	verId = vq.get("Scope_Version").get("id").toString();
-	rec = zoho.crm.getRecordById("Scope_Versions",verId.toLong());
-	kind = ifnull(vq.get("Quote_Type"),"Acquisition");
-	if(kind == "Mapping")
-	{
-		sf = "Mapping_Quotes";
-		lk = "Map_Quote_ID";
-	}
-	else
-	{
-		sf = "Acquisition_Vendor_Quotes";
-		lk = "Acq_Quote_ID";
-	}
-	rows = ifnull(rec.get(sf),List());
-	rm = Map();
+	qV = "";
 	if(vq.get("Vendor") != null)
 	{
-		rm.put(if(kind == "Mapping","Mapping_Vendor_Name","Acquisition_Vendor"),vq.get("Vendor").get("id").toString());
+		qV = vq.get("Vendor").get("id").toString();
 	}
-	rm.put(if(kind == "Mapping","Mapping_Vendor_Cost","Vendor_Cost"),vq.get("Vendor_Cost"));
-	rm.put(if(kind == "Mapping","Is_Selected_Mapping_Vendor","Is_Selected_Vendor"),ifnull(vq.get("Is_Selected_Vendor"),false));
-	rm.put("Comments",vq.get("Comments"));
-	if(kind == "Mapping")
+	if(senV == "" || senV != qV)
 	{
-		if(vq.get("Est_Project_Days") != null)
+		zoho.crm.updateRecord("Vendor_Quotes",vqId.toLong(),{"Acquisition_Sensor":null});
+		vq.put("Acquisition_Sensor",null);
+	}
+}
+// 2. the quote's own Status, worked out first (Dec 9: its row shows it); written before the version save in one update
+// without the trigger, only when something changes
+quoteLegacy = {"Quotes Requested":"Quote Requested","Not Started":"Quote Requested","Quotes Received":"Quote Received"};
+qsRaw = ifnull(vq.get("Quote_Status"),"");
+// a legacy status is translated
+qs = qsRaw;
+if(quoteLegacy.containsKey(qsRaw))
+{
+	qs = quoteLegacy.get(qsRaw);
+}
+qu = Map();
+if(ifnull(vq.get("Is_Selected_Vendor"),false) == true)
+{
+	// selected -> Selected
+	qs = "Selected";
+}
+else if(qs == "Selected")
+{
+	// no longer selected -> Alternate
+	qs = "Alternate";
+}
+else if(qs == "" || qs == "Quote Requested")
+{
+	qd = ifnull(vq.get("Quote_Date"),"").toString();
+	// a Quote Date Received or a cost means the quote was received
+	if(qd != "" || vq.get("Vendor_Cost") != null)
+	{
+		qs = "Quote Received";
+		// received with a cost but no Quote Date Received: received today
+		if(vq.get("Vendor_Cost") != null && qd == "")
 		{
-			rm.put("Est_Project_Days",vq.get("Est_Project_Days").toString());
+			qu.put("Quote_Date",zoho.currentdate.toString("yyyy-MM-dd"));
 		}
+	}
+}
+rm = Map();
+if(vq.get("Vendor") != null)
+{
+	rm.put(if(kind == "Mapping","Mapping_Vendor_Name","Acquisition_Vendor"),vq.get("Vendor").get("id").toString());
+}
+rm.put(if(kind == "Mapping","Mapping_Vendor_Cost","Vendor_Cost"),vq.get("Vendor_Cost"));
+rm.put(if(kind == "Mapping","Is_Selected_Mapping_Vendor","Is_Selected_Vendor"),ifnull(vq.get("Is_Selected_Vendor"),false));
+rm.put("Comments",vq.get("Comments"));
+// Dec 9: Quote Date Received and Quote Status on the row too
+qdOut = ifnull(vq.get("Quote_Date"),"").toString();
+if(qu.containsKey("Quote_Date"))
+{
+	qdOut = qu.get("Quote_Date");
+}
+qdRow = null;
+if(qdOut != "")
+{
+	qdRow = qdOut;
+}
+qsRow = null;
+if(qs != "")
+{
+	qsRow = qs;
+}
+if(kind == "Mapping")
+{
+	if(vq.get("Est_Project_Days") != null)
+	{
+		rm.put("Est_Project_Days",vq.get("Est_Project_Days").toString());
+	}
+	rm.put("Mapping_Quote_Date",qdRow);
+	rm.put("Map_Quote_Status",qsRow);
+}
+else
+{
+	rm.put("Vendor_Frame_Count",vq.get("Frame_Count"));
+	if(vq.get("Acquisition_Sensor") != null)
+	{
+		rm.put("Acquisition_Sensor_Name",vq.get("Acquisition_Sensor").get("id").toString());
 	}
 	else
 	{
-		rm.put("Vendor_Frame_Count",vq.get("Frame_Count"));
-		if(vq.get("Acquisition_Sensor") != null)
-		{
-			rm.put("Acquisition_Sensor_Name",vq.get("Acquisition_Sensor").get("id").toString());
-		}
+		rm.put("Acquisition_Sensor_Name",null);
 	}
-	rowKey = ifnull(vq.get("Subform_Row_ID"),"").toString();
-	myRow = null;
+	// Dec 9: GSD (cm), LiDAR PPSM, Flight Acres and Sensor Technology, as on the DV Proposals screen
+	rm.put("GSD_cm",vq.get("GSD_cm"));
+	rm.put("LiDAR_PPSM",vq.get("LiDAR_PPSM"));
+	rm.put("Flight_Acres",vq.get("Flight_Acres"));
+	rm.put("Sensor_Technology",vq.get("Sensor_Technology"));
+	rm.put("Acq_Quote_Date",qdRow);
+	rm.put("Acq_Quote_Status",qsRow);
+}
+rowKey = ifnull(vq.get("Subform_Row_ID"),"").toString();
+myRow = null;
+for each  r in rows
+{
+	if(r.get(lk) != null && r.get(lk).get("id").toString() == vqId)
+	{
+		myRow = r;
+	}
+	else if(rowKey != "" && r.get("id").toString() == rowKey)
+	{
+		myRow = r;
+	}
+}
+newList = List();
+changed = false;
+if(myRow == null)
+{
+	rm.put(lk,vqId);
 	for each  r in rows
 	{
-		if(r.get(lk) != null && r.get(lk).get("id").toString() == vqId)
-		{
-			myRow = r;
-		}
-		else if(rowKey != "" && r.get("id").toString() == rowKey)
-		{
-			myRow = r;
-		}
+		newList.add({"id":r.get("id")});
 	}
-	newList = List();
-	changed = false;
-	if(myRow == null)
+	newList.add(rm);
+	changed = true;
+}
+else
+{
+	ch = {"id":myRow.get("id")};
+	for each  k in rm.keys()
 	{
-		rm.put(lk,vqId);
-		for each  r in rows
+		a = ifnull(rm.get(k),"").toString();
+		ev = myRow.get(k);
+		b = ifnull(ev,"").toString();
+		// a lookup compares by its id (chosen by field, never by what a value contains, e.g. a comment)
+		if(ev != null && (k == "Acquisition_Vendor" || k == "Mapping_Vendor_Name" || k == "Acquisition_Sensor_Name"))
 		{
-			newList.add({"id":r.get("id")});
+			b = ev.get("id").toString();
 		}
-		newList.add(rm);
-		changed = true;
-	}
-	else
-	{
-		ch = {"id":myRow.get("id")};
-		for each  k in rm.keys()
+		// numbers compare as decimals, except long ids (19 digits), which compare exactly as text
+		if(a.isNumber() && b.isNumber() && a.length() < 16 && b.length() < 16)
 		{
-			a = ifnull(rm.get(k),"").toString();
-			ev = myRow.get(k);
-			b = ifnull(ev,"").toString();
-			if(b.contains("\"id\""))
-			{
-				b = ev.get("id").toString();
-			}
-			if(a.isNumber() && b.isNumber())
-			{
-				if(a.toDecimal() != b.toDecimal())
-				{
-					ch.put(k,rm.get(k));
-				}
-			}
-			else if(a != b)
+			if(a.toDecimal() != b.toDecimal())
 			{
 				ch.put(k,rm.get(k));
 			}
 		}
-		if(ch.size() > 1)
+		else if(a != b)
 		{
-			changed = true;
-			for each  r in rows
+			ch.put(k,rm.get(k));
+		}
+	}
+	if(ch.size() > 1)
+	{
+		changed = true;
+		for each  r in rows
+		{
+			if(r.get("id") == myRow.get("id"))
 			{
-				if(r.get("id") == myRow.get("id"))
-				{
-					newList.add(ch);
-				}
-				else
-				{
-					newList.add({"id":r.get("id")});
-				}
+				newList.add(ch);
+			}
+			else
+			{
+				newList.add({"id":r.get("id")});
 			}
 		}
 	}
-	if(changed)
-	{
-		// trigger the version workflow so roll-ups, Cost/Acre and the row link are refreshed
-		um = Map();
-		um.put(sf,newList);
-		resp = zoho.crm.updateRecord("Scope_Versions",verId.toLong(),um,{"trigger":{"workflow"}});
-		info resp;
-	}
+}
+// the quote's own Status / Quote Date first (no trigger), so the version's script below reads them as saved
+if(qs != qsRaw)
+{
+	qu.put("Quote_Status",qs);
+}
+if(qu.size() > 0)
+{
+	tu = zoho.crm.updateRecord("Vendor_Quotes",vqId.toLong(),qu);
+	info tu;
+}
+if(changed)
+{
+	// trigger the version workflow so roll-ups, Cost/Acre and the row link are refreshed
+	um = Map();
+	um.put(sf,newList);
+	resp = zoho.crm.updateRecord("Scope_Versions",verId.toLong(),um,{"trigger":{"workflow"}});
+	info resp;
+}
 }

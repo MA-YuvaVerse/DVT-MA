@@ -1,0 +1,2303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DroneView</title>
+<script src="https://live.zwidgets.com/js-sdk/1.2/ZohoEmbededAppSDK.min.js"></script>
+<style>
+  /* the custom app's look: 13px, tight rows, grid lines, grey headers, no padding to spare */
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.3 Inter, -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1d2433; background: #f7f8fa; }
+  .bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; background: #fff; border-bottom: 1px solid #d5dae3; flex-wrap: wrap; }
+  .bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
+  .grow { flex: 1; }
+  .wrap { padding: 4px; display: grid; gap: 4px; }
+  section { background: #fff; border: 1px solid #d5dae3; min-width: 0; }
+  section > h2 { display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0; padding: 0 6px; background: #eceef1; border-bottom: 1px solid #d5dae3; font-size: 11px; letter-spacing: .03em; text-transform: uppercase; }
+  section > h2 .r { margin-left: auto; display: flex; gap: 4px; align-items: center; text-transform: none; letter-spacing: 0; }
+  .muted { color: #6b7280; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; padding: 2px 6px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; padding: 2px 6px; }
+  .span2 { grid-column: span 2; } .span4 { grid-column: 1 / -1; }
+  .f { display: flex; align-items: center; gap: 4px; min-height: 26px; min-width: 0; }
+  .f label { width: 110px; flex: none; color: #6b7280; font-size: 12px; }
+  .f .v { flex: 1; min-width: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { border: 1px solid #e3e6ec; height: 26px; padding: 0 5px; white-space: nowrap; text-align: left; }
+  th { background: #f7f8fa; font-size: 11px; font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  td.wrapc { white-space: normal; line-height: 1.25; padding-top: 2px; padding-bottom: 2px; }
+  tr.sel td { background: #eaf1fb; }
+  tr.click { cursor: pointer; }
+  input, select { font: inherit; height: 24px; width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 2px; background: transparent; padding: 0 4px; }
+  input:hover, select:hover { border-color: #cfd5df; }
+  input:focus, select:focus { outline: none; border-color: #3b6fb6; background: #fff; }
+  input.num { text-align: right; }
+  input[type=checkbox], input[type=radio] { width: auto; height: auto; }
+  .flash { background: #dff3e5 !important; border-color: #7fbf95 !important; }
+  button { font: 600 12px Inter, -apple-system, Arial, sans-serif; height: 24px; padding: 0 8px; border: 1px solid #cfd5df; border-radius: 2px; background: #fff; cursor: pointer; white-space: nowrap; color: #1d2433; }
+  button:hover { background: #f1f3f6; }
+  button.green { background: #15803d; border-color: #15803d; color: #fff; }
+  button.green:hover { background: #166534; }
+  button.red { background: #b91c1c; border-color: #b91c1c; color: #fff; padding: 0 5px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .link { border: 0; background: none; padding: 0; height: auto; color: #1d4ed8; font-weight: 600; text-decoration: underline; }
+  .link:hover { background: none; }
+  a.mail { color: #1d4ed8; font-weight: 600; text-decoration: none; }
+  .ico { width: 22px; padding: 0; font-weight: 400; color: #6b7280; }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; font-weight: 600; background: #e8eef7; color: #1f3a5f; white-space: nowrap; }
+  .pill.won { background: #dcfce7; color: #166534; }
+  .pill.hold { background: #fef3c7; color: #92400e; }
+  .pill.off { background: #e5e7eb; color: #374151; }
+  .pill.lost { background: #fee2e2; color: #991b1b; }
+  .empty { padding: 6px; color: #6b7280; white-space: normal; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-items: start; }
+  .halves { display: grid; grid-template-columns: 1fr 1fr; }
+  .halves > div + div { border-left: 1px solid #d5dae3; }
+  .sub { display: flex; gap: 6px; align-items: center; height: 24px; padding: 0 6px; background: #f7f8fa; border-bottom: 1px solid #e3e6ec; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .calc { display: block; height: 24px; line-height: 24px; padding: 0 4px; background: #f7f8fa; border-radius: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .calc.num { text-align: right; }
+  .red { color: #b91c1c; }
+  .amber { color: #92400e; }
+  .low { background: #f0fdf4; }
+  #status { font-size: 11px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+  .err { color: #b91c1c !important; }
+  .tabs { display: flex; }
+  .tabs button { border-radius: 0; margin-left: -1px; }
+  .tabs button:first-child { border-radius: 2px 0 0 2px; margin-left: 0; }
+  .tabs button:last-child { border-radius: 0 2px 2px 0; }
+  .tabs button.on { background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
+  .steps button { height: 20px; padding: 0 6px; font-size: 11px; }
+  .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #374151; white-space: nowrap; cursor: pointer; }
+  .ticks { display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 24px; align-items: center; }
+  .search { width: 220px; border-color: #cfd5df; }
+  .pick { position: relative; display: block; }
+  .pick.inline { display: inline-block; }
+  .pick.inline input { border-color: #cfd5df; width: 210px; }
+  .opts { display: none; position: absolute; top: 25px; left: 0; z-index: 20; min-width: 240px; max-height: 240px; overflow: auto; background: #fff; border: 1px solid #cfd5df; box-shadow: 0 1px 3px rgba(0,0,0,.1); text-transform: none; letter-spacing: 0; font-size: 12px; }
+  section > h2 .r .opts, .sites .opts { left: auto; right: 0; } /* the "+ Quote" picker sits at the right edge: its list opens leftwards, inside the page */
+  .opts button { display: block; width: 100%; height: 26px; border: 0; border-bottom: 1px solid #eef0f3; border-radius: 0; text-align: left; font-weight: 400; }
+  .opts button:hover { background: #eaf1fb; }
+  /* the list grids: sticky header, frozen first column, group and total rows like the sheets */
+  .figs { display: flex; gap: 14px; align-items: center; padding: 3px 8px; background: #fff; border: 1px solid #d5dae3; font-size: 12px; flex-wrap: wrap; }
+  .figs b { font-size: 13px; }
+  .scroll { overflow: auto; max-height: calc(100vh - 80px); background: #fff; border: 1px solid #d5dae3; }
+  section .scroll { border: 0; max-height: 360px; }
+  /* fixed column widths (a colgroup, see grid()) so a list fits a 1200px widget; long text ends in … (its tooltip has it all) */
+  table.list { table-layout: fixed; }
+  table.list th, table.list td { padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
+  table.list td.clip { text-overflow: clip; } /* a status pill or project link a little too wide is cut at the edge, not swapped for … */
+  table.list thead th { position: sticky; top: 0; z-index: 2; cursor: pointer; white-space: normal; line-height: 1.15; vertical-align: bottom; padding-top: 3px; padding-bottom: 3px; }
+  table.list thead th:hover { background: #eceef1; }
+  table.list td:first-child, table.list th:first-child { position: sticky; left: 0; z-index: 1; background: #fff; }
+  table.list thead th:first-child { z-index: 3; background: #f7f8fa; }
+  table.list tr[data-open] { cursor: pointer; }
+  table.list tr[data-open]:hover td { background: #f3f7fd; }
+  table.list tr.grp td { background: #eceef1; font-weight: 600; font-size: 11px; }
+  table.list tr.tot td { background: #f7f8fa; font-weight: 600; border-top: 2px solid #cfd5df; }
+  /* the record tables: fixed column widths (a colgroup), so they fit a 1200px widget without scrolling sideways;
+     below that a table scrolls inside its own section (.qscroll), never the whole page */
+  .qscroll { overflow-x: auto; }
+  table.ft { table-layout: fixed; }
+  table.ft th { white-space: normal; line-height: 1.15; vertical-align: bottom; padding: 2px 3px; overflow: hidden; }
+  table.ft td { padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
+  table.ft td.d { overflow: visible; }
+  table.ft td.c, table.ft th.c { text-align: center; }
+  table.ft td.act { position: relative; overflow: visible; padding: 0 1px; }
+  table.ft td.act button.red { position: absolute; right: 2px; top: 1px; z-index: 6; } /* Delete? may be wider than its cell */
+  table.ft input[type=date] { font-size: 11.5px; padding: 0 1px; }
+  /* the calendar icon is squeezed to nothing, not display: none (switching that on focus made Tab drop the focus without a blur) */
+  table.ft input[type=date]::-webkit-calendar-picker-indicator { width: 0; margin: 0; padding: 0; opacity: 0; }
+  table.ft input[type=date]:focus { position: relative; z-index: 5; width: 114px; }
+  table.ft input[type=date]:focus::-webkit-calendar-picker-indicator { width: 12px; margin-left: 2px; opacity: 1; }
+  input[type=date][value=""]:not(:focus)::-webkit-datetime-edit { color: transparent; } /* a blank date stays blank, not mm/dd/yyyy */
+  /* compact lists: no arrow until the pointer or the cursor is on them (like the dates' calendar icon), so "Preparing Proposal" fits */
+  table.ft select { padding: 0 1px; font-size: 11.5px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
+  table.ft select:hover, table.ft select:focus { padding-right: 11px; background-color: #fff; background-image: linear-gradient(45deg, transparent 50%, #6b7280 50%), linear-gradient(135deg, #6b7280 50%, transparent 50%);
+    background-position: right 7px center, right 3px center; background-size: 4px 4px; background-repeat: no-repeat; } /* a small ▾ */
+  input.ell { text-overflow: ellipsis; }
+  /* a multi-select cell: the values as short text; a click or Enter opens the box of ticks under it */
+  button.ms { display: block; width: 100%; height: 24px; padding: 0 4px; border: 1px solid transparent; border-radius: 2px; background: transparent; font: 400 12px/22px Inter, -apple-system, "Helvetica Neue", Arial, sans-serif; color: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.ms:hover { border-color: #cfd5df; background: transparent; }
+  button.ms:focus { outline: none; border-color: #3b6fb6; background: #fff; }
+  button.ms:disabled { opacity: 1; color: #6b7280; }
+  .mspop { display: none; position: fixed; z-index: 50; max-height: 280px; overflow: auto; padding: 2px 0; background: #fff; border: 1px solid #cfd5df; box-shadow: 0 1px 3px rgba(0,0,0,.12); font-size: 12px; }
+  .mspop label { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; white-space: nowrap; cursor: pointer; }
+  .mspop label:hover, .mspop label:focus-within { background: #eaf1fb; }
+  .mspop .empty { white-space: nowrap; }
+  .mspop .mshead, .opts .sep { padding: 3px 8px; color: #6b7280; background: #f6f7f9; font-size: 11px; border-bottom: 1px solid #eef0f3; white-space: nowrap; }
+  .mspop button.sen { display: block; width: 100%; height: 24px; padding: 0 8px; border: 0; border-radius: 0; text-align: left; font-weight: 400; white-space: nowrap; }
+  .mspop button.sen:hover, .mspop button.sen:focus { background: #eaf1fb; }
+  .mspop button.sen.on { font-weight: 600; }
+  .opts button.bad, .opts button.bad .muted { color: #b42318; }
+  /* the Opportunity: three columns, filled top to bottom */
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 0 10px; padding: 2px 6px; }
+  .grid3 .f label { width: 126px; white-space: nowrap; }
+  .grid3 .tall { grid-row: span 2; align-items: stretch; padding: 2px 0; }
+  .grid3 .tall label { padding-top: 4px; }
+  .grid3 .tall .v { display: flex; }
+  .grid3 .tall textarea { flex: 1; min-height: 46px; }
+  .grid3 .link, .grid3 button.ms { font-size: 13px; } /* the Client and the sub sectors: the same size as the other values */
+  .grid3 .v > .link { padding-left: 5px; } /* and the Client lines up with the text of the boxes (1px border + 4px padding) */
+  /* the field boxes of the Opportunity and the Project (not the tables, which keep their grid lines): always a visible border,
+     so an empty list such as Market Sector or Required Services is not missed (Dec 8) */
+  .grid3 .v input:not([type=checkbox]):not([type=radio]), .grid3 .v select, .grid3 .v button.ms { border-color: #d5dae3; background-color: #fff; }
+  .grid3 .v input:not([type=checkbox]):not([type=radio]):hover, .grid3 .v select:hover, .grid3 .v button.ms:hover { border-color: #aab3c0; }
+  .grid3 .v input:not([type=checkbox]):not([type=radio]):focus, .grid3 .v select:focus, .grid3 .v button.ms:focus { border-color: #3b6fb6; }
+  /* the Versions table's three lists: short at a 1200px widget, wider when the screen has room (Proposal Title takes the rest) */
+  col.lst { width: 83px; }
+  @media (min-width: 1400px) { col.lst { width: 120px; } }
+  @media (min-width: 1600px) { col.lst { width: 160px; } }
+  @media (min-width: 1800px) { col.lst { width: 210px; } }
+  .cs { display: flex; gap: 4px; align-items: center; min-width: 0; }
+  .cs > select { width: 62px; flex: none; }
+  .cs > .pick { flex: 1; min-width: 0; }
+  .cs > .pick.sites { flex: none; } .cs > .pick.sites > button { width: 24px; padding: 0; }
+  .ask { display: inline-flex; gap: 4px; align-items: center; color: #92400e; font-weight: 600; font-size: 12px; }
+  .how { padding: 3px 8px; font-size: 12px; color: #4b5563; white-space: normal; }
+  .how summary { cursor: pointer; color: #1d4ed8; }
+  textarea { font: inherit; width: 100%; min-height: 44px; border: 1px solid #cfd5df; border-radius: 2px; padding: 3px 4px; resize: vertical; }
+  .note { padding: 3px 6px; border-bottom: 1px solid #eef0f3; white-space: pre-wrap; }
+  .note .muted { font-size: 11px; }
+  /* the project screen: the status steps, the milestone timeline, three boxes side by side */
+  .pbar { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 6px; border-bottom: 1px solid #eef0f3; flex-wrap: wrap; font-size: 12px; }
+  .pbar > label { color: #6b7280; white-space: nowrap; }
+  .pbar input[type=date] { width: 124px; flex: none; border-color: #cfd5df; }
+  .stepper { display: inline-flex; }
+  .stepper button { height: 22px; border-radius: 0; margin-left: -1px; padding: 0 10px; color: #4b5563; }
+  .stepper button:first-child { margin-left: 0; border-radius: 2px 0 0 2px; }
+  .stepper button:last-child { border-radius: 0 2px 2px 0; }
+  .stepper button.done { background: #f0fdf4; color: #166534; }
+  .stepper button.on { position: relative; background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
+  button.holdb { height: 22px; color: #92400e; }
+  button.holdb.on { background: #b45309; border-color: #b45309; color: #fff; }
+  .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: start; }
+  .col1 { padding: 2px 6px; }
+  .col1 .f label { width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.mt { table-layout: fixed; }
+  table.mt td { border: 0; border-bottom: 1px solid #f1f3f6; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+  table.mt td.pk { overflow: visible; }
+  table.mt td.dl { padding: 0; text-align: center; background: linear-gradient(#cfd5df, #cfd5df) center / 2px 100% no-repeat; }
+  table.mt tr.first td.dl { background-size: 2px 50%; background-position: center bottom; }
+  table.mt tr.last td.dl { background-size: 2px 50%; background-position: center top; }
+  table.mt tr.first.last td.dl { background: none; }
+  table.mt tr.nx td { background-color: #fffbeb; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #9ca3af; background: #fff; vertical-align: middle; }
+  .dot.on { background: #15803d; border-color: #15803d; }
+  .dot.next { border-color: #d97706; background: #fef3c7; }
+  .dot.skip { border: 2px dotted #c4c9d2; }
+  .dot.tgt { width: 9px; height: 9px; border-radius: 1px; transform: rotate(45deg); border-color: #6b7280; }
+  /* the client quotation: a page to print or save as PDF, never any cost */
+  .letter { background: #fff; border: 1px solid #d5dae3; padding: 24px 32px; }
+  .letter h1 { margin: 0; font-size: 20px; }
+  .letter .meta td { border: 0; height: 20px; padding: 0 12px 0 0; }
+  .letter p { margin: 10px 0; max-width: 820px; }
+  @media print { .bar, .noprint { display: none !important; } body { background: #fff; } .wrap { padding: 0; } .letter { border: 0; padding: 0; } }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } .grid3 { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; } .two, .halves, .grid2, .three { grid-template-columns: 1fr; } .halves > div + div { border-left: 0; border-top: 1px solid #d5dae3; } .search { width: 140px; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="tabs" id="modes"><button data-mode="home">Home</button><button data-mode="proposals">Proposals</button><button data-mode="reports">Pipeline</button><button data-mode="projects">Projects</button></span>
+  <span id="bar-list" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input id="q" class="search" placeholder="Filter: client, name, number" autocomplete="off">
+    <label class="chk" id="only-w"><input type="checkbox" id="only"> <span id="only-l">Open only</span></label>
+    <button id="new">New proposal</button>
+  </span>
+  <span id="bar-rec" style="display:none;gap:8px;align-items:center;min-width:0">
+    <button id="back">← All proposals</button><b id="rec-title"></b>
+  </span>
+  <span id="newform" style="display:none;gap:4px;align-items:center">
+    <input id="np-name" placeholder="Opportunity Name" style="width:200px;border-color:#cfd5df">
+    <span class="pick inline"><input data-pick="companies" data-act="newclient" placeholder="Client: type to search" autocomplete="off"><div class="opts"></div></span>
+    <button id="np-create" class="green">Create</button><button id="np-cancel">Cancel</button>
+  </span>
+  <span class="grow"></span>
+  <span id="status">Loading…</span>
+</div>
+<div class="wrap" id="main"><div class="empty">Loading from Zoho…</div></div>
+
+<script>
+// DroneView proposals inside Zoho CRM, adapted to the DroneView account's own modules (Nov 24; Michael's Dec 4 screen, Dec 8):
+//   Deals = proposals (Proposal_ID), Scope_Versions = versions (ProposalID.n, Value, Status Awarded = accepted),
+//   Vendor_Quotes = quotes (kept in step with each version's Acquisition / Mapping quote tables by Zoho's scripts),
+//   Project = projects (one per Awarded version, made by Zoho's proposal script at DVT Won).
+// Every dropdown's options come from Zoho (the field lists, edited by DroneView's admins in Zoho), never from this file.
+// The screen adds nothing to the account: it reads and writes those modules, and Zoho's own scripts do the numbering,
+// the version <-> scope row sync, the selected-cost roll-up (margin = total − (acquisition + mapping)) and the projects.
+// The adapter below translates this account's field names to the short names the screens were written with.
+// Projects (Dec 8): the Projects tab is the tracker of Michael's Projects and Jobs sheets (one row per job, in his sheet's
+// blocks: in production, acquisition done, awarded not flown, ready for invoicing, on hold, completed), and a project opens
+// on a screen of its own here: status, the milestone dates, billing, costs and margin, the cycle times.
+// Original notes: The screen was for proposals only (team decision, Nov 23): companies,
+// contacts, vendor locations and sensors are kept on Zoho's own Accounts pages. The data stays in Zoho:
+//   Deals = proposals, Scope_Versions = versions, Vendor_Quotes = quotes, Project = projects, Accounts + Contacts =
+//   companies, Acquisition_Vendor_Sensor = a vendor's sensors. The Deluge scripts number the proposals and versions, keep the
+//   quotes' Selected status in step with the version's tables, add up the selected costs and create the project(s) at DVT Won.
+// Speed: the last copy of every list is kept in this browser and drawn at once, then refreshed from Zoho in the
+// background; a save shows its result at once (the margin is worked out here with the script's rule) and Zoho's own
+// numbers follow a few seconds later.
+
+// ---------- the quote request email (✉ Email on a quote). EMAIL TEXT TO BE REVIEWED WITH MICHAEL ----------
+// Plain text: change the wording freely. A {word} in braces is filled in from the proposal, the version and the quote;
+// a line whose {words} are all blank is left out (so the linear lines only show for a linear version, and Flight acres,
+// GSD and LiDAR density only on an acquisition quote that has them).
+const REQUEST_EMAIL = {
+  subject: "Quote request: {opportunity} ({version})",
+  body: `Hi {first_name},
+
+DroneView would like a {quote_kind} quote for the project below.
+
+Project: {opportunity}, {city}, {state}
+Our reference: {version}
+Scope: {title}
+Proposal deliverables: {deliverables}
+Acquisition platform: {platform}
+Sensor technology: {sensor_technology}
+Mapping acres: {mapping_acres}
+Linear miles: {linear_miles}
+Linear width (ft): {linear_width}
+Flight acres: {flight_acres}
+GSD (cm): {gsd}
+LiDAR density (PPSM): {lidar_ppsm}
+
+We need your price by {due_date}.
+
+Please include {include}.
+
+Thank you,
+{dvt_pm}
+DroneView Technologies`,
+  first_name_if_none: "team", // the greeting when the vendor has no primary contact with a first name
+  include: { // {include}: what the vendor should put in the reply
+    Acquisition: "the cost, frame count, the sensor you would fly, and the GSD / point density",
+    Mapping: "the cost and the turnaround days",
+  },
+};
+
+// what the statuses mean (the lists themselves come from Zoho)
+const CLOSED = ["DVT Won", "Client Lost", "Client Won/DVT Lost", "Abandoned", "Cancelled"];
+const LOST = ["Client Lost", "Client Won/DVT Lost", "Abandoned", "Cancelled"];
+const DECIDED_LOST = ["Client Lost", "Client Won/DVT Lost"]; // win rate counts these; Abandoned and Cancelled are left out
+const WITHDRAW_ON = ["Abandoned", "Cancelled"]; // closing as these marks the open versions Withdrawn; the other lost ones, Declined
+const OPEN_VER = ["", "Preparing Proposal", "Submitted"]; // open versions (blank counts as Preparing Proposal)
+const DEAD_VER = ["Superseded", "Declined", "Withdrawn"]; // every other version is live: it counts in the pipeline
+const isOpenVer = (v) => OPEN_VER.includes(v?.Status || "");
+const isLiveVer = (v) => !DEAD_VER.includes(v?.Status || "");
+// old values still found on older records: read as the new ones (and never written)
+const VER_LEGACY = { Open: "Preparing Proposal", Selected: "Awarded", "DVT Won": "Awarded", "Not Selected": "Declined", Cancelled: "Withdrawn", Abandoned: "Withdrawn" };
+const QUOTE_LEGACY = { "Quotes Requested": "Quote Requested", "Not Started": "Quote Requested", "Quotes Received": "Quote Received" };
+const PROJ = "Project", VER = "Scope_Versions", QUO = "Vendor_Quotes", LOC = "Vendor_Locations", SEN = "Acquisition_Vendor_Sensor";
+const FOLLOW_DAYS = 14; // an open proposal with no follow-up for this many days is due
+// what the project statuses mean (the list itself is Zoho's Project Status field). The status is set by hand, like moving a
+// row to another block of the Projects sheet: nothing changes it on its own
+const HOLD = "On Hold", DONE_PROJ = ["Completed"];
+// the blocks of Michael's Projects sheet, top to bottom, with his headings: the tracker lists the jobs in this order
+const PROJ_ORDER = ["Production", "Acquisition", "Awarded", "Ready for Invoicing", "On Hold", "Completed"];
+const PROJ_BLOCK = { Production: "in production · QA/QC", Acquisition: "acquisition completed · waiting on GC, images, LiDAR", Awarded: "project awarded · not yet flown",
+  "Ready for Invoicing": "delivered to the client · ready for invoicing", "On Hold": "projects on hold", Completed: "completed projects (cancelled or abandoned ones too: the Status note says which)" };
+// the milestone dates in the order the work happens (the order checked against the dates in his sheet: the vendor's NTP and
+// Control Out come before the flight). [field, short label, his sheet's column]; a target date is not a step done
+const MILESTONES = [
+  { h: "1 · Acquisition", note: "flying the site and the ground control", list: [
+    ["Vendor_NTP_Date", "Vendor NTP", "Acquisition Vendor NTP Date"], ["Control_Out", "Control Out", "Control Out"], ["Date_Flown", "Flown", "Date Flown"],
+    ["Control_In", "Control In", "Control In"], ["Control_to_Flight_Provider", "Control to flight vendor", "Control to flight provider"],
+    ["Imagery_In", "Imagery In", "Imagery In"], ["LiDAR_In", "LiDAR In", "LiDAR In"]] },
+  { h: "2 · Production and delivery", note: "the mapping sub, then the client", list: [
+    ["Date_Sent_to_Sub", "Sent to Sub", "Date Sent to Sub"], ["AT_In", "AT In", "AT In"], ["AT_Approved", "AT Approved", "AT Approved"],
+    ["Sub_Delivery_Promised", "Sub promised", "Sub Delivery Date Promised", "target"], ["Mapping_In", "Mapping In", "Mapping In Actual Date"],
+    ["Actual_Client_Delivery", "Client Delivery", "Actual Client Delivery Date"]] },
+];
+const later = (a, b) => (a && b ? (a > b ? a : b) : a || b || null);
+// the cycle times of his sheets (Projects BC–BQ, Jobs AH–AK): worked out from the dates, never typed; blank until both are in.
+// [label, from, to, who (the sheet's row 2), the sheet's own heading]
+const CYCLES = [
+  ["Proposal to Award", (p, d) => d?.Proposal_Request_Date || d10(d?.Created_Time), (p) => p.Award_Date, "", "Proposal Date to Project Award (Jobs)"],
+  ["Award to Flown", (p) => p.Award_Date, (p) => p.Date_Flown, "Flight vendor", "Award to Flown (Days)"],
+  ["Flown to Imagery/LiDAR In", (p) => p.Date_Flown, (p) => later(p.Imagery_In, p.LiDAR_In), "Flight vendor + DVT", "Flown to Image IN: the later of Imagery In and LiDAR In"],
+  ["Data In to Sent to Sub", (p) => later(p.Imagery_In, p.LiDAR_In), (p) => p.Date_Sent_to_Sub, "DVT", "Image/LiDAR In to Sent to Prod Sub"],
+  ["Sent to Sub to Mapping In", (p) => p.Date_Sent_to_Sub, (p) => p.Mapping_In, "Mapping sub", "Sent to Prod Sub to Sub Delivery (the actual delivery, Mapping In)"],
+  ["Mapping In to Client Delivery", (p) => p.Mapping_In, (p) => p.Actual_Client_Delivery, "DVT", "Prod Sub Delivery to Client Delivery"],
+  ["Flown to Client Delivery", (p) => p.Date_Flown, (p) => p.Actual_Client_Delivery, "Several", "Flown to Client Delivery"],
+  ["Award to Client Delivery", (p) => p.Award_Date, (p) => p.Actual_Client_Delivery, "Several", "Award to Client Delivery"],
+  ["Invoice to Payment", (p) => p.Invoice_Date, (p) => p.Payment_Date, "Client", "Project Delivery (invoice) to Receive Payment (Jobs)"],
+  ["Award to Payment", (p) => p.Award_Date, (p) => p.Payment_Date, "Several", "Project Start (award) to Receive Payment (Jobs)"],
+];
+const CACHE = "dvt-widget-cache-5"; // -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
+const S = {
+  mode: "home", view: "list", rgroup: {}, q: "", tok: 0, ltok: 0, ptok: 0, lastLoad: 0,
+  only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
+  sort: {}, fields: {}, contacts: {}, pmNow: {}, users: [], sectorMap: null,
+  deals: [], allVersions: [], allProjects: [], allQuotes: [], accounts: [], allLocations: [], allSensors: [],
+  deal: null, versions: [], quotes: [], projects: [], history: [], notes: [], picked: null, award: new Set(), sure: null, stageAsk: null,
+};
+const $ = (s) => document.querySelector(s);
+const money = (n) => (n == null || n === "" || Number.isNaN(Number(n)) ? "" : (Number(n) < 0 ? "-$" : "$") + Math.abs(Math.round(Number(n))).toLocaleString("en-US"));
+const rate = (n) => (n == null || !Number.isFinite(Number(n)) ? "" : (Number(n) < 0 ? "-$" : "$") + Math.abs(Number(n)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); // $37.50, $1,800.00
+const pct = (n) => (n == null || n === "" || !Number.isFinite(Number(n)) ? "" : Number(n).toFixed(1) + "%");
+const num = (x) => (x == null || x === "" ? null : Number(x));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const fmtD = (s) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}/${s.slice(2, 4)}` : "");
+const d10 = (s) => String(s || "").slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA"); // worked out each time: a screen left open overnight must not write yesterday
+const addDays = (s, n) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d + n).toLocaleDateString("en-CA"); }; // calendar days, local time
+const longDate = (s) => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }); };
+const listOf = (x) => (Array.isArray(x) ? x : x ? String(x).split(/;\s*/) : []); // a multi-select field's values
+const plain = (x) => (x == null || x === "" ? "" : Number(x).toLocaleString("en-US", { maximumFractionDigits: 2 })); // 1,234.5
+const say = (t, bad) => { const s = $("#status"); s.textContent = t; s.title = t; s.className = bad ? "err" : ""; }; // the tooltip has a message too long for the line
+const routine = (t) => { if ($("#status").className !== "err" && !(Date.now() < (S.holdNote || 0))) say(t); }; // "Refreshing…", "Up to date": never over an error or a note just given
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const rows = (r) => (r && Array.isArray(r.data) ? r.data : []);
+const days = (a, b) => (a && b ? Math.round((Date.parse(d10(b)) - Date.parse(d10(a))) / 864e5) : null);
+const sumOf = (list, f) => { const v = list.map(f).filter((x) => x != null && Number.isFinite(Number(x))); return v.length ? v.reduce((a, b) => a + Number(b), 0) : null; };
+const avgOf = (list, f) => { const v = list.map(f).filter((x) => x != null && Number.isFinite(Number(x))); return v.length ? v.reduce((a, b) => a + Number(b), 0) / v.length : null; };
+const ok = (r) => r?.data?.[0]?.code === "SUCCESS";
+const openZoho = (ent, id) => ZOHO.CRM.UI.Record.open({ Entity: ent, RecordID: id }); // Zoho's own record page
+const types = (a) => a.DV_Company_Type || [];
+const zohoSaid = (r) => say("Zoho said: " + (r?.data?.[0]?.message || r?.message || "could not save"), true);
+const time = () => new Date().toLocaleTimeString();
+
+// ---------- adapter: this account's field names <-> the names the screens use ----------
+const FMAP = {
+  Deals: { Proposal_Number: "Proposal_ID", Opportunity_Type: "Opportunity_Type1", City: "Opportunity_City", DV_Latest_Follow_Up: "Followup_Date", DV_Next_Follow_Up: "Next_Follow_up_Date", Closing_Date: "Proposal_Due_Date" },
+  Scope_Versions: { Proposal: "Proposal_Name", Name: "Title", Price: "Value" },
+  Vendor_Quotes: { Version: "Scope_Version", Cost: "Vendor_Cost", Selected: "Is_Selected_Vendor", Turnaround_Days: "Est_Project_Days", Expiry: "Quote_Expiry_Date" },
+  Project: { Version: "Proposal_Version", Contract_Value: "Awarded_Contract_Value", Mapping_Cost: "Processing_Cost", Mapping_Vendor: "Processing_Vendor" },
+  Acquisition_Vendor_Sensor: { Vendor: "Company" },
+};
+const DECLINED = ["Not Required", "Declined to Quote"];
+// the masters (Dec 8): companies are clients, prospects, acquisition or mapping vendors; a vendor's Locations and Sensors
+const KINDS = { client: ["Client", "Prospect"], acq: ["Acquisition Vendor"], map: ["Mapping Vendor"] };
+const BAD_VENDOR = ["Do Not Use", "Inactive"], STATUS_RANK = { Preferred: 0, Approved: 1, Conditional: 2 };
+const LOC_FIELDS = "Name,Company,Location_Type,Address_City,Address_State_Province,Address_Coordinates_Latitude1,Address_Coordinates_Longitude1,Radius_mi";
+const SEN_FIELDS = "Name,Company,Sensor_Technology,Acquisition_Platform"; // quotes left out of the lowest-cost mark and the expiry list
+function normalize(m, r) {
+  if (!r || r.__dvt) return r;
+  if (m === VER) { // Name is the version number (2600166.1); the screens call the version's title Name
+    const code = r.Name || "";
+    r.Version_Code = code;
+    r.Version_No = code.includes(".") ? code.split(".").pop() : null;
+    r.Name = r.Title || "";
+    r.Status = VER_LEGACY[r.Status] || r.Status; // an old value is shown (and counted) as the new one
+    r.Accepted = r.Status === "Awarded";
+  }
+  if (m === PROJ) { r.Project_Title = r.Name; r.Name = r.Project_number || r.Name; }
+  if (m === QUO) { r.Sensor = r.Acquisition_Sensor?.name || ""; r.Quote_Status = QUOTE_LEGACY[r.Quote_Status] || r.Quote_Status; }
+  for (const [w, z] of Object.entries(FMAP[m] || {})) if (!(m === VER && w === "Name")) r[w] = r[z];
+  if (m === "Accounts") { // Company Type: Client, Prospect, Acquisition Vendor, Mapping Vendor (any mix). "Customer" and "Vendor" are
+    // the stored values behind Client and Acquisition Vendor, in case an answer ever carries them
+    const t = listOf(r.Company_Type);
+    r.DV_Company_Type = [["Client", "Customer"], ["Prospect"], ["Acquisition Vendor", "Vendor"], ["Mapping Vendor"]].filter((w) => w.some((x) => t.includes(x))).map((w) => w[0]);
+    r.DV_Status = r.Vendor_Status1 || ""; // Vendor Status: Preferred, Approved, Conditional, Do Not Use, Inactive
+  }
+  if (m === "Contacts") r.DV_Primary = r.Is_Primary_Contact === "Yes" || r.Is_Primary_Contact === true;
+  Object.defineProperty(r, "__dvt", { value: 1, enumerable: false });
+  return r;
+}
+function toZoho(m, data) {
+  const out = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (m === VER && (k === "Version_No" || k === "Accepted")) continue; // numbered by Zoho's script; Awarded only through Award
+    if (k === "_RecordName") { out.Name = v; continue; } // the record's own Name (versions: renamed ProposalID.n by Zoho's script)
+    if (m === PROJ && k === "Name") continue; // a project's Name here is its number (normalize): never written back as its title
+    if (m === PROJ && k === "Project_Title") { out.Name = v; continue; } // the project's title is Zoho's Name
+    out[(FMAP[m] || {})[k] || k] = v;
+  }
+  return out;
+}
+
+// ---------- loading ----------
+function fieldFor(module, ...labels) {
+  const list = S.fields[module] || [];
+  for (const l of labels) {
+    const f = list.find((x) => x.field_label.toLowerCase() === l.toLowerCase()) || list.find((x) => x.field_label.toLowerCase().includes(l.toLowerCase()));
+    if (f) return f.api_name;
+  }
+  return null;
+}
+function picklist(module, api) {
+  const f = (S.fields[module] || []).find((x) => x.api_name === api);
+  return (f?.pick_list_values || []).map((p) => p.display_value).filter((v) => v && v !== "-None-");
+}
+async function loadFields(module) {
+  const fs = (await ZOHO.CRM.META.getFields({ Entity: module })).fields || [];
+  S.fields[module] = fs.map((f) => ({ api_name: f.api_name, field_label: f.field_label, pick_list_values: (f.pick_list_values || []).map((p) => ({ display_value: p.display_value, id: p.id })) }));
+}
+async function loadUsers() { // DVT PM: the account's active users
+  const r = await ZOHO.CRM.API.getAllUsers({ Type: "ActiveUsers" });
+  return (r?.users || []).map((u) => ({ id: u.id, name: u.full_name || [u.first_name, u.last_name].filter(Boolean).join(" ") || u.email || "" })).sort((a, b) => cmp(a.name, b.name));
+}
+async function loadSectors() {
+  // Market Sector -> its sub sectors: Zoho's field dependency on the Deals layout (pick_list_values[].maps[] of Market_Sector).
+  // Zoho's SDK 1.2 has no META.getLayout (checked in sandbox 2, Dec 8): getLayouts lists every Deals layout with its sections and fields
+  const r = await ZOHO.CRM.META.getLayouts({ Entity: "Deals" });
+  const ls = r?.layouts || (r?.sections ? [r] : []);
+  const lid = String(S.deals.find((d) => d.Layout?.id)?.Layout?.id || "");
+  const lay = ls.find((l) => String(l.id) === lid) || ls.find((l) => l.name === "Standard") || ls[0];
+  const f = (lay?.sections || []).flatMap((s) => s.fields || []).find((x) => x.api_name === "Market_Sector");
+  const map = {};
+  for (const p of f?.pick_list_values || []) {
+    const maps = p.maps || [];
+    // Zoho sends [{ api_name: "Market_Sub_Sector", pick_list_values: [...] }]; a bare list of values is read the same way
+    const sub = maps.find((x) => x.api_name === "Market_Sub_Sector") || (maps.length && !maps.some((x) => x.api_name) ? { pick_list_values: maps } : null);
+    if (sub) map[p.display_value] = (sub.pick_list_values || []).map((x) => x.display_value).filter((x) => x && x !== "-None-");
+  }
+  return Object.keys(map).length ? map : null; // none: every sub sector is offered
+}
+function subSectorsOf(sector) {
+  const all = picklist("Deals", "Market_Sub_Sector");
+  if (!S.sectorMap) return all; // no dependency found in Zoho: every sub sector
+  if (!sector) return [];
+  const mine = S.sectorMap[sector];
+  if (!mine) return all;
+  const pick = all.filter((x) => mine.includes(x));
+  return pick.length ? pick : mine;
+}
+const LIST_PAGES = 25; // 200 records a page: 5,000 a list at most
+async function loadAll(entity, extra = {}) {
+  // page 1, then (while Zoho says there are more records) the next pages three at a time: Zoho's bridge runs calls side by
+  // side (checked in sandbox 2, Dec 9). Past LIST_PAGES the rest are left out, and the screens say so. A later page Zoho
+  // refuses (by page number it may serve only the first 2,000 records) ends the list the same way
+  const get = (page) => ZOHO.CRM.API.getAllRecords({ Entity: entity, sort_order: "desc", per_page: 200, page, ...extra }).catch((e) => { if (page === 1) throw e; return { refused: e }; });
+  const all = [];
+  const take = (r, page) => { // false: the list ends with this page
+    const got = rows(r), d = got.filter((x) => x?.id); // an error answer is not a record
+    if (page > 1 && (r?.refused || (got.length && !d.length))) { all.cut = true; return false; }
+    all.push(...d.map((x) => normalize(entity, x)));
+    const more = typeof r?.info?.more_records === "boolean" ? r.info.more_records : got.length === 200; // Zoho's info says so
+    return d.length > 0 && more;
+  };
+  if (!take(await get(1), 1)) return all;
+  for (let page = 2; page <= LIST_PAGES; page += 3) {
+    const pages = [page, page + 1, page + 2].filter((x) => x <= LIST_PAGES);
+    const answers = await Promise.all(pages.map(get));
+    for (let i = 0; i < pages.length; i++) if (!take(answers[i], pages[i])) return all;
+  }
+  all.cut = true;
+  return all;
+}
+// shown on Home, the Proposals list and Pipeline when a list could not be loaded whole (S.cutLists: "5,000 quotes")
+const cutNote = () => {
+  const l = [...(S.cutLists || []).map((x) => "the newest " + x), ...(S.accCut ? [`the first ${S.accCut} companies (A to Z)`] : [])];
+  return l.length ? `<span class="amber" title="Zoho has more: the rest are left out of these figures, lists and pickers">Not every record is loaded: ${l.join(", ")}</span>` : "";
+};
+// the open proposal's records stay the very objects its screen edits: a fresh list copy is merged into them (unless it is
+// older than what the screen has) and put back in the list, so a save on the proposal reaches Home and the lists too
+const notOlder = (fresh, mine) => !fresh.Modified_Time || !mine.Modified_Time || Date.parse(fresh.Modified_Time) >= Date.parse(mine.Modified_Time);
+function keepOpen(list, mine) {
+  const at = new Map(list.map((x, i) => [x.id, i]));
+  for (const o of mine) {
+    const i = at.get(o.id);
+    if (i == null || list[i] === o) continue;
+    if (notOlder(list[i], o)) Object.assign(o, list[i]);
+    list[i] = o;
+  }
+}
+// only the columns the screens use: the shared Deals and Accounts carry many other fields that would triple the download
+// (the Opportunity's own fields too, so a proposal opened from this copy is drawn whole at once, Comments included)
+const DEAL_FIELDS = "Deal_Name,Stage,Account_Name,Contact_Name,Owner,Probability,Amount,Final_Proposal_Value,Proposal_Due_Date,Proposal_Request_Date,Created_Time,Proposal_ID,Opportunity_Type1,Add_On_Opportunity,Parent_Project,Addon_Parent_Version,Opportunity_City,Opportunity_State,Market_Sector,Market_Sub_Sector,Google_Drive_Folder,Description,Followup_Date,Next_Follow_up_Date,LAT,LONG,Layout,Modified_Time"; // Modified_Time: a list copy older than the open proposal is not merged into it (keepOpen)
+const ACC_FIELDS = "Account_Name,Company_Type,Vendor_Status1"; // the client and vendor pickers only: companies are edited on Zoho's Accounts pages
+// versions, projects and quotes: every field a screen reads (a new field shown on a screen must be added here too). Zoho's own
+// extras ($approval, Tag, Created_By, the formula fields…) are left out: half the download and half the cache (checked Dec 9).
+// The quote tables (subforms) never come with a list: a Duplicate reads its version whole
+const VER_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal_Name,Title,Value,Status,Project,Date_of_Proposal,Due_Date,Proposal_Sent_Date,Mapping_Acres,Flight_Acres,Linear_Miles,Linear_Width_ft,GSD,LiDAR_PPSM,Frame_Count,PID_or_Targets,Proposal_Deliverables,Acquisition_Platform,Sensor_Technology,Sensor_Type,Project_Type,Project_Deliverables";
+const PROJ_FIELDS = "Name,Owner,Created_Time,Modified_Time,Project_number,Project_Status,Proposal,Proposal_Version,Parent_Project,Client,Contact_Name,Awarded_Contract_Value,Acquisition_Cost,Processing_Cost,DVT_Mob_Costs,Acquisition_Vendor,Processing_Vendor,Acquisition_Method,Acres,City,State,LAT,LONG,PID_or_Targets,Project_Folder,Client_PO_Job_Number,DVT_Invoice_Number,Invoice_Date,Billed_Amount,Invoice_Paid,Payment_Date,Award_Date,Vendor_NTP_Date,Control_Out,Control_In,Control_to_Flight_Provider,Date_Flown,Imagery_In,LiDAR_In,Date_Sent_to_Sub,AT_In,AT_Approved,Sub_Delivery_Promised,Mapping_In,Scheduled_Client_Delivery,Actual_Client_Delivery,Status_Comments,Required_Services,Deliverables";
+const QUO_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal,Scope_Version,Proposal_Version_ID,Quote_Type,Vendor,Acquisition_Sensor,Vendor_Cost,Is_Selected_Vendor,Is_Likely_Vendor,Quote_Status,Quote_Date,Quote_Expiry_Date,Est_Project_Days,Frame_Count,GSD_cm,LiDAR_PPSM,Flight_Acres,Mapping_Acres,Sensor_Type,Sensor_Technology,Comments,Sync_Status,Subform_Row_ID";
+// companies, their locations and sensors: for the pickers, the location fill and the vendor order
+async function loadMasters() {
+  const [accounts, locations, sensors] = await Promise.all([loadAll("Accounts", { sort_by: "Account_Name", sort_order: "asc", fields: ACC_FIELDS }),
+    loadAll(LOC, { fields: LOC_FIELDS }).catch(() => S.allLocations), loadAll(SEN, { fields: SEN_FIELDS }).catch(() => S.allSensors)]); // side by side
+  S.accounts = accounts.sort((a, b) => String(a.Account_Name).localeCompare(String(b.Account_Name)));
+  S.allLocations = locations; S.allSensors = sensors; S.accAt = Date.now(); S.accCut = accounts.cut ? accounts.length.toLocaleString("en-US") : "";
+  reapply();
+}
+async function loadLists(all) {
+  // the four lists every screen needs, side by side (Zoho's bridge runs calls in parallel), each with only the fields the
+  // screens read; drawn at once. Companies, vendor locations and sensors (for the pickers; they change rarely) and the
+  // users come after, only every ten minutes
+  const t0 = Date.now();
+  const [deals, versions, projects, quotes] = await Promise.all([loadAll("Deals", { fields: DEAL_FIELDS }), loadAll(VER, { fields: VER_FIELDS }),
+    loadAll(PROJ, { fields: PROJ_FIELDS }), loadAll(QUO, { fields: QUO_FIELDS })]);
+  S.deals = deals;
+  S.allVersions = versions; S.allProjects = projects; S.allQuotes = quotes.filter((q) => q.Sync_Status !== "Removed from Version");
+  if (S.deal) { keepOpen(S.deals, [S.deal]); keepOpen(S.allVersions, S.versions); keepOpen(S.allQuotes, S.quotes); }
+  S.cutLists = [["proposals", deals], ["versions", versions], ["projects", projects], ["quotes", quotes]].filter(([, l]) => l.cut).map(([n, l]) => `${l.length.toLocaleString("en-US")} ${n}`);
+  keepAddsAndDeletes();
+  reapply();
+  if (S.view === "list" || S.view === "project") paint(); // the project screen reads the list's copy of its project
+  if (all || !S.accounts.length || Date.now() - (S.accAt || 0) > 6e5) { const [, users] = await Promise.all([loadMasters(), loadUsers().catch(() => S.users)]); S.users = users; } // DVT PM
+  S.lastLoad = Date.now(); S.loadSecs = ((Date.now() - t0) / 1000).toFixed(1);
+  saveCache();
+}
+function saveCache() {
+  try {
+    // copies kept under older cache keys are dropped: the browser gives this screen about 5 MB in all
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith("dvt-widget-cache-") && k !== CACHE) localStorage.removeItem(k); }
+    localStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), ft: S.fieldsAt || 0, at: S.accAt || 0, fields: S.fields, sectors: S.sectorMap, users: S.users, deals: S.deals, allVersions: S.allVersions, allProjects: S.allProjects, allQuotes: S.allQuotes, accounts: S.accounts, allLocations: S.allLocations, allSensors: S.allSensors }));
+  } catch (e) { /* no room or no storage: the screen still works, it just loads from Zoho */ }
+}
+let cacheTimer = null;
+const saveCacheSoon = () => { clearTimeout(cacheTimer); cacheTimer = setTimeout(saveCache, 1500); };
+function loadCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) || "null");
+    if (!c || Date.now() - c.t > 7 * 864e5) return false;
+    Object.assign(S, { accAt: c.at || 0, fieldsAt: c.ft || 0, fields: c.fields || {}, sectorMap: c.sectors || null, users: c.users || [], deals: c.deals || [], allVersions: c.allVersions || [], allProjects: c.allProjects || [], allQuotes: c.allQuotes || [], accounts: c.accounts || [], allLocations: c.allLocations || [], allSensors: c.allSensors || [] });
+    return true;
+  } catch (e) { return false; }
+}
+async function rel(entity, id, list) {
+  try {
+    const r = await ZOHO.CRM.API.getRelatedRecords({ Entity: entity, RecordID: id, RelatedList: list, page: 1, per_page: 200 });
+    return Array.isArray(r?.data) ? r.data : [];
+  } catch (e) { return null; }
+}
+async function related(module, id) {
+  // quotes and projects: the proposal's related list (instant); versions have no related list, so they are searched
+  // (fetchDeal then adds any version the search index has not caught yet, from the scope rows' Version ID links)
+  const key = module === VER ? "Proposal_Name" : "Proposal";
+  let r = module === VER ? null : await rel("Deals", id, module);
+  if (!r) r = rows(await ZOHO.CRM.API.searchRecord({ Entity: module, Type: "criteria", Query: `(${key}:equals:${id})` }).catch(() => null));
+  r = r.map((x) => normalize(module, x));
+  return module === QUO ? r.filter((q) => q.Sync_Status !== "Removed from Version") : r;
+}
+const cname = (c) => c.Full_Name || [c.First_Name, c.Last_Name].filter(Boolean).join(" ");
+async function contactsOf(accountId, force) {
+  if (!accountId) return [];
+  if (!S.contacts[accountId] || force) S.contacts[accountId] = ((await rel("Accounts", accountId, "Contacts")) || []).map((c) => normalize("Contacts", c));
+  return S.contacts[accountId];
+}
+
+let V = {};
+function mapFields() {
+  V = {
+    no: "Version_No", price: "Price", acres: "Mapping_Acres", accepted: "Accepted", // set by normalize()
+  };
+}
+function verLabel(v) {
+  const n = v?.[V.no];
+  if (n == null || n === "") return "…";
+  const s = String(n);
+  return "." + (s.includes(".") ? s.split(".").pop() : s);
+}
+const fullVer = (v, d = S.deal) => v?.Version_Code || (d?.Proposal_Number || "") + verLabel(v); // the version ID: 2600166.1
+const byVer = (a, b) => String(a[V.no] ?? "9999").localeCompare(String(b[V.no] ?? "9999"), undefined, { numeric: true });
+// quotes oldest first, always in the same order: the ones Zoho made in the same second (a Duplicate) by record id, the order it made them
+const byAge = (a, b) => cmp(a.Created_Time || "9", b.Created_Time || "9") || cmp(a.id, b.id);
+// Zoho's status history can hand back the status as its id: turn it back into the name
+const stageName = (x) => { const v = x?.name ?? x; return (S.fields.Deals || []).find((f) => f.api_name === "Stage")?.pick_list_values.find((p) => p.id === v)?.display_value || v; };
+function pill(status) {
+  const tone = status === "DVT Won" || status === "Awarded" ? "won" : LOST.includes(status) || status === "Declined" ? "lost" : status === "On Hold" || status === "Ready for Invoicing" ? "hold" : ["Completed", "Superseded", "Withdrawn"].includes(status) ? "off" : "";
+  return status ? `<span class="pill ${tone}">${esc(status)}</span>` : "";
+}
+
+// ---------- the numbers, worked out with the same rules as the Zoho scripts ----------
+const qTotal = (q) => (q.Cost == null && q.Mobilization == null ? null : (num(q.Cost) || 0) + (num(q.Mobilization) || 0));
+function chosenCost(v, type, quotes = S.allQuotes) {
+  const qs = quotes.filter((q) => q.Version?.id === v.id && q.Quote_Type === type && q.Selected && qTotal(q) != null);
+  return qs.length ? qs.reduce((a, q) => a + qTotal(q), 0) : null;
+}
+function verCalc(v, quotes) {
+  // the account's rule (as in the 11-11 sheet): Contribution Margin = Proposal Total − (selected acquisition + selected mapping)
+  // price = the Proposal Total (Value), typed by hand (Michael: never cost-plus). The old Proposal Version Cost field is not
+  // used: it is on no screen, and the margin must be the Proposal Total shown on the same row less its costs
+  const price = num(v[V.price]), acres = num(v[V.acres]), miles = num(v.Linear_Miles);
+  const acq = chosenCost(v, "Acquisition", quotes), map = chosenCost(v, "Mapping", quotes);
+  const cost = acq != null || map != null ? (acq || 0) + (map || 0) : null;
+  const cm = price != null && cost != null ? price - cost : null;
+  return { price, acq, map, cost, cm, cmPct: cm != null && price ? (cm / price) * 100 : null, perAcre: price != null && acres ? price / acres : null,
+    miles, linear: miles > 0, perMile: price != null && miles > 0 ? price / miles : null }; // a version is linear when it has Linear Miles
+}
+function propInfo(d, fresh) {
+  const vs = (fresh || S.allVersions.filter((v) => v.Proposal?.id === d.id)).slice().sort(byVer);
+  const prices = (list) => list.map((v) => num(v[V.price])).filter((x) => x != null);
+  // versions are options for one award: counted once (the highest live one), never added; once won, the Awarded ones
+  // (several when awarded together); a lost proposal shows its highest version price
+  const acc = vs.filter((v) => v[V.accepted] && num(v[V.price]) != null);
+  const awarded = acc.length ? acc.reduce((a, v) => a + num(v[V.price]), 0) : null;
+  const live = prices(vs.filter(isLiveVer)), all = prices(vs);
+  const open = !CLOSED.includes(d.Stage);
+  const top = d.Stage === "DVT Won" ? num(d.Final_Proposal_Value) ?? awarded : open ? (live.length ? Math.max(...live) : null) : all.length ? Math.max(...all) : null;
+  const pipeline = open ? top : null; // the highest live version price (Estimated Value / Amount is no longer used)
+  const prob = open ? num(d.Probability) : null;
+  const projects = S.allProjects.filter((p) => p.Proposal?.id === d.id).sort((a, b) => cmp(a.Name, b.Name)); // one, or one per version
+  const project = projects[0];
+  return {
+    vs, top, awarded, open, pipeline, prob, project, projects, wonValue: projects.length ? sumOf(projects, (p) => fin(p).cv) : null,
+    weighted: pipeline != null && prob != null ? (pipeline * prob) / 100 : null,
+    daysOpen: open ? days(d.Proposal_Request_Date || d.Created_Time, today()) : null, // from the request date, like Zoho's 45-day script
+    daysToAward: project ? days(d.Created_Time, project.Created_Time) : null,
+    due: vs.filter((v) => (v.Status || "Preparing Proposal") === "Preparing Proposal" && v.Due_Date).map((v) => d10(v.Due_Date)).sort()[0] || null, // the earliest version still being prepared
+  };
+}
+function followDue(d) {
+  if (CLOSED.includes(d.Stage)) return false;
+  const latest = d.DV_Latest_Follow_Up, next = d.DV_Next_Follow_Up;
+  if (next && (!latest || latest < next)) return next <= today();
+  return days(latest || d.Created_Time, today()) >= FOLLOW_DAYS;
+}
+const dealOf = (p) => S.deals.find((d) => d.id === p?.Proposal?.id);
+const clientOf = (p) => dealOf(p)?.Account_Name?.name || "";
+function fin(p) {
+  // the Jobs sheet's rule: Contribution Margin = contract value − (acquisition + processing + DVT mob costs); Margin % = CM ÷ value.
+  // Blank is not zero: with no cost typed there is no margin yet (Zoho's own formula counts a blank cost as $0)
+  const cv = num(p.Contract_Value), billed = num(p.Billed_Amount);
+  const acq = num(p.Acquisition_Cost), map = num(p.Mapping_Cost), mob = num(p.DVT_Mob_Costs);
+  const cost = acq != null || map != null || mob != null ? (acq || 0) + (map || 0) + (mob || 0) : null;
+  const cm = cv != null && cost != null ? cv - cost : null;
+  return { cv, billed, acq, map, mob, cost, cm, cmPct: cm != null && cv ? (cm / cv) * 100 : null,
+    toBill: cv != null ? cv - (billed || 0) : null, // Project Value - To Be Billed
+    unpaid: billed != null ? (p.Invoice_Paid ? 0 : billed) : null }; // billed and not yet paid
+}
+// a project's milestones in order (targets left out): the dates in, and the first one still blank after the last one in
+function steps(p) {
+  const all = MILESTONES.flatMap((h) => h.list).filter((m) => !m[3]);
+  let last = -1;
+  all.forEach((m, i) => { if (p[m[0]]) last = i; });
+  return { all, last, next: DONE_PROJ.includes(p.Project_Status) ? null : all[last + 1] || null };
+}
+const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase()).join("");
+// ---------- one grid for every list: sortable headers, frozen first column, group rows, total row ----------
+function cmp(a, b) {
+  const ea = a == null || a === "", eb = b == null || b === "";
+  if (ea || eb) return ea && eb ? 0 : ea ? 1 : -1;
+  return typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+function grid(key, cols, items, { open, idOf, group, order, groupNote, totalLabel = "Total", empty }) {
+  const s = S.sort[key];
+  const col = s && cols.find((c) => c.k === s.k);
+  if (col) items = [...items].sort((a, b) => { const x = cmp(col.v(a.r, a.i), col.v(b.r, b.i)); return x === 0 ? 0 : (col.v(a.r, a.i) == null || col.v(b.r, b.i) == null) ? x : x * s.d; });
+  // fixed column widths (a colgroup): c.w px; the columns without w share what is left (at least 120px each, below that the
+  // list scrolls inside its own box). A cut text (c.cut) shows whole in its tooltip
+  const minW = cols.reduce((a, c) => a + (c.w || 120), 0);
+  const cg = `<colgroup>${cols.map((c) => `<col${c.w ? ` style="width:${c.w}px"` : ""}>`).join("")}</colgroup>`;
+  const th = cols.map((c) => `<th data-sort="${key}|${c.k}" class="${c.num ? "num" : ""}" title="${esc(c.t || "Click to sort")}">${c.h}${col === c ? (s.d > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
+  const td = (c, it) => { const x = c.v(it.r, it.i); return `<td class="${c.num ? "num" : ""} ${c.cls ? c.cls(x, it.r, it.i) : ""}"${c.cut && x ? ` title="${esc(x)}"` : ""}>${c.f ? c.f(x, it.r, it.i) : esc(x ?? "")}</td>`; };
+  const row = (it) => `<tr${open ? ` data-open="${open}" data-id="${idOf ? idOf(it.r) : it.r.id}"` : ""}>${cols.map((c) => td(c, it)).join("")}</tr>`;
+  let body = "";
+  if (group) {
+    const names = [...order, ...new Set(items.map((it) => group(it.r)).filter((g) => !order.includes(g)))];
+    for (const g of names) {
+      const its = items.filter((it) => group(it.r) === g);
+      if (its.length) body += `<tr class="grp"><td colspan="${cols.length}">${esc(g || "No status")} <span class="muted">${its.length}${groupNote?.(g) ? " · " + esc(groupNote(g)) : ""}</span></td></tr>` + its.map(row).join("");
+    }
+  } else body = items.map(row).join("");
+  let tot = "";
+  if (items.length && cols.some((c) => c.total)) {
+    tot = `<tr class="tot">${cols.map((c, ix) => {
+      if (!c.total) return `<td>${ix === 0 ? `${totalLabel} <span class="muted">${items.length}</span>` : ""}</td>`;
+      const vals = items.map((it) => c.v(it.r, it.i)).filter((x) => x != null && x !== "" && !Number.isNaN(Number(x))).map(Number);
+      if (!vals.length) return `<td></td>`;
+      const sum = vals.reduce((a, b) => a + b, 0);
+      return `<td class="num">${c.total === "avg" ? (sum / vals.length).toFixed(1) : c.f ? c.f(sum) : sum}</td>`;
+    }).join("")}</tr>`;
+  }
+  return `<div class="scroll"><table class="list" style="min-width:${minW}px">${cg}<thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="empty">${empty}</td></tr>`}${tot}</tbody></table></div>`;
+}
+const matches = (...vals) => !S.q || vals.join(" ").toLowerCase().includes(S.q.toLowerCase());
+const mini = (head, body, empty) => `<table>${head}${body || `<tr><td colspan="20" class="empty">${empty}</td></tr>`}</table>`;
+
+// ---------- Home: what needs doing today on the proposals ----------
+function renderHome() {
+  const all = S.deals.map((d) => ({ d, i: propInfo(d) }));
+  const open = all.filter((x) => x.i.open);
+  const due = open.filter((x) => followDue(x.d)).sort((a, b) => cmp(a.d.DV_Next_Follow_Up || a.d.DV_Latest_Follow_Up || d10(a.d.Created_Time), b.d.DV_Next_Follow_Up || b.d.DV_Latest_Follow_Up || d10(b.d.Created_Time)));
+  const aged = open.filter((x) => x.i.daysOpen > 45).sort((a, b) => b.i.daysOpen - a.i.daysOpen);
+  const openIds = new Set(open.map((x) => x.d.id));
+  const soon = new Date(Date.now() + 14 * 864e5).toLocaleDateString("en-CA");
+  const expiring = S.allQuotes.filter((q) => q.Expiry && q.Expiry <= soon && openIds.has(q.Proposal?.id) && !DECLINED.includes(q.Quote_Status)).sort((a, b) => cmp(a.Expiry, b.Expiry));
+  const verOf = (q) => S.allVersions.find((v) => v.id === q.Version?.id);
+  const dealLink = (d) => `<button class="link" data-goproposal="${d.id}">${esc(d.Proposal_Number || "(no number)")}</button>`;
+  $("#main").innerHTML = `
+    <div class="figs"><span>Open proposals <b>${open.length}</b></span><span>Pipeline <b>${money(sumOf(open, (x) => x.i.pipeline))}</b></span><span>Weighted <b>${money(sumOf(open, (x) => x.i.weighted))}</b></span>
+      <span>Follow-ups due <b class="${due.length ? "red" : ""}">${due.length}</b></span><span>Open over 45 days <b>${aged.length}</b></span><span class="muted">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</span>${cutNote()}</div>
+    <section><h2>Follow-ups due <span class="muted">next follow-up date reached, or no follow-up for ${FOLLOW_DAYS} days · type a later Next date and it leaves the list</span></h2>
+      ${mini(`<tr><th>Proposal ID</th><th>Client</th><th>Opportunity Name</th><th>DVT PM</th><th style="width:118px">Latest Follow Up</th><th style="width:118px">Next Follow Up</th><th class="num">Days Open</th></tr>`,
+        due.map(({ d, i }) => `<tr><td>${dealLink(d)}</td><td>${esc(d.Account_Name?.name || "")}</td><td class="wrapc">${esc(d.Deal_Name || "")}</td><td>${esc(d.Owner?.name || "")}</td>
+          <td>${inp("Deals", d.id, "DV_Latest_Follow_Up", d.DV_Latest_Follow_Up, "date")}</td><td class="${d.DV_Next_Follow_Up && d.DV_Next_Follow_Up < today() ? "red" : ""}">${inp("Deals", d.id, "DV_Next_Follow_Up", d.DV_Next_Follow_Up, "date")}</td><td class="num">${i.daysOpen ?? ""}</td></tr>`).join(""), "Nothing due. Every open proposal has been followed up.")}
+    </section>
+    <div class="two">
+      <section><h2>Open over 45 days <span class="muted">counted at a lower probability</span></h2>
+        ${mini(`<tr><th>Proposal ID</th><th>Client</th><th>Opportunity Name</th><th class="num">Proposal Total</th><th class="num">Days Open</th><th>Status</th></tr>`,
+          aged.map(({ d, i }) => `<tr><td>${dealLink(d)}</td><td>${esc(d.Account_Name?.name || "")}</td><td class="wrapc">${esc(d.Deal_Name || "")}</td><td class="num">${money(i.top)}</td><td class="num amber">${i.daysOpen}</td><td>${pill(d.Stage)}</td></tr>`).join(""), "None.")}
+      </section>
+      <section><h2>Vendor quotes expiring <span class="muted">on open proposals, within 14 days or already past</span></h2>
+        ${mini(`<tr><th>Proposal ID</th><th>Vendor</th><th>Type</th><th class="num">Total</th><th>Expires</th></tr>`,
+          expiring.map((q) => { const d = S.deals.find((x) => x.id === q.Proposal?.id); return `<tr><td>${d ? dealLink(d) : ""} <span class="muted">${esc(verLabel(verOf(q)))}</span></td><td>${esc(q.Vendor?.name || "")}</td><td>${esc(q.Quote_Type || "")}</td><td class="num">${money(qTotal(q))}</td><td class="${q.Expiry < today() ? "red" : ""}">${fmtD(q.Expiry)}</td></tr>`; }).join(""), "None.")}
+      </section>
+    </div>`;
+}
+
+// ---------- Proposals list ----------
+const PCOLS = [ // widths: the list fits a 1200px widget (Client and Opportunity Name share the rest of the width)
+  { k: "num", h: "Proposal ID", w: 56, v: (d) => d.Proposal_Number || "", f: (x) => `<b>${esc(x)}</b>` },
+  { k: "client", h: "Client", cut: 1, v: (d) => d.Account_Name?.name || "" },
+  { k: "name", h: "Opportunity Name", cut: 1, v: (d) => d.Deal_Name || "" },
+  { k: "vers", h: "Versions", w: 52, t: "Awarded versions in bold", v: (d, i) => i.vs.length || null, f: (x, d, i) => i.vs.map((v) => (v[V.accepted] ? `<b>${esc(verLabel(v))}</b>` : esc(verLabel(v)))).join(" ") },
+  { k: "total", h: "Proposal Total", num: 1, w: 66, t: "Open: the highest live version price (versions are options for one award, never added; Superseded, Declined and Withdrawn left out). Won: the Awarded versions' price", v: (d, i) => i.top, f: money },
+  { k: "status", h: "Opportunity Status", w: 128, v: (d) => d.Stage || "", f: (x) => pill(x), cls: () => "clip" },
+  { k: "prob", h: "Prob. %", num: 1, w: 38, t: "Probability of the status (Zoho pipeline setting); open proposals only", v: (d, i) => i.prob, f: (x) => (x == null ? "" : x + "%") },
+  { k: "pipe", h: "Pipeline Value", num: 1, w: 66, t: "Open proposals: the highest live version price, counted once", v: (d, i) => i.pipeline, f: money, total: "sum" },
+  { k: "wtd", h: "Weighted", num: 1, w: 58, t: "Pipeline Value × probability", v: (d, i) => i.weighted, f: money, total: "sum" },
+  { k: "cpm", h: "Client's PM", w: 90, cut: 1, v: (d) => d.Contact_Name?.name || "" },
+  { k: "dpm", h: "DVT PM", w: 86, cut: 1, v: (d) => d.Owner?.name || "" },
+  { k: "days", h: "Days Open", num: 1, w: 38, t: "Days since the Proposal Request Date", v: (d, i) => i.daysOpen, cls: (x) => (x > 45 ? "amber" : "") },
+  { k: "latest", h: "Latest Follow Up", w: 56, v: (d) => d.DV_Latest_Follow_Up || "", f: fmtD },
+  { k: "next", h: "Next Follow Up", w: 56, v: (d) => d.DV_Next_Follow_Up || "", f: fmtD, cls: (x, d) => (followDue(d) ? "red" : "") },
+  { k: "close", h: "Due Date", w: 56, t: "The earliest Due Date of the versions still being prepared (Preparing Proposal)", v: (d, i) => i.due || "", f: fmtD },
+  { k: "proj", h: "DVT Project #", w: 80, cut: 1, v: (d, i) => i.projects.map((p) => p.Name).join(" "), f: (x, d, i) => i.projects.map((p) => `<button class="link" data-goproject="${p.id}">${esc(p.Name)}</button>`).join(" "), cls: () => "clip" },
+];
+function renderProposalList() {
+  const all = S.deals.map((d) => ({ r: d, i: propInfo(d) }));
+  const open = all.filter((x) => x.i.open);
+  const items = all.filter((x) => (!S.only.proposals || x.i.open) && matches(x.r.Proposal_Number, x.r.Account_Name?.name, x.r.Deal_Name, x.r.Contact_Name?.name, x.r.Stage));
+  if (!S.sort.p) S.sort.p = { k: "num", d: -1 };
+  $("#main").innerHTML = `
+    <div class="figs"><span>Open proposals <b>${open.length}</b></span><span title="Counted once per open proposal (its highest version), never by adding versions">Pipeline <b>${money(sumOf(open, (x) => x.i.pipeline))}</b></span><span>Weighted <b>${money(sumOf(open, (x) => x.i.weighted))}</b></span>
+      <span>Won <b>${all.filter((x) => x.r.Stage === "DVT Won").length}</b></span><span>Lost <b>${all.filter((x) => LOST.includes(x.r.Stage)).length}</b></span>
+      <span class="muted">Click a row to open the proposal; click a heading to sort.</span>${cutNote()}</div>
+    ${grid("p", PCOLS, items, { open: "proposal", empty: S.deals.length ? "No proposal matches." : "No proposals yet. Click New proposal." })}`;
+}
+
+// ---------- Projects: the tracker of the Projects and Jobs sheets, one row per job, in the sheet's blocks ----------
+// two sets of columns, so the list fits a 1200px widget without scrolling sideways: the milestones, or the billing (Jobs)
+// Zoho's award script names a project "<Client> - <version title>": the lists show the title without the client (its own column)
+const projTitle = (p) => { const c = p.Client?.name || clientOf(p), t = p.Project_Title || ""; return c && t.startsWith(c + " - ") ? t.slice(c.length + 3) : t; };
+const late = (p) => !!p.Scheduled_Client_Delivery && !p.Actual_Client_Delivery && !DONE_PROJ.includes(p.Project_Status) && p.Scheduled_Client_Delivery < today();
+const JHEAD = [ // the columns both sets start with (Client and Project Name share the rest of the width)
+  { k: "num", h: "DVT Project #", w: 84, v: (p) => p.Name || "", f: (x) => `<b>${esc(x)}</b>` },
+  { k: "client", h: "Client", cut: 1, v: (p) => p.Client?.name || clientOf(p) },
+  { k: "name", h: "Project Name", cut: 1, v: (p) => projTitle(p) },
+];
+const mcol = (f, h, t) => ({ k: f, h, w: 58, t: t + " · click to sort", v: (p) => p[f] || "", f: fmtD });
+const JCOLS = {
+  milestones: [...JHEAD,
+    { k: "pm", h: "PM", w: 34, t: "DVT PM", v: (p) => p.Owner?.name || "", f: (x) => `<span title="${esc(x)}">${esc(initials(x))}</span>` },
+    { k: "note", h: "Status", cut: 1, t: "The Status note (the sheet's Status column); the project's status is its group", v: (p) => p.Status_Comments || "" },
+    { k: "sched", h: "Sched. Delivery", w: 58, t: "Scheduled Client Delivery Date: red when it has passed and the job is not delivered", v: (p) => p.Scheduled_Client_Delivery || "", f: fmtD, cls: (x, p) => (late(p) ? "red" : "") },
+    mcol("Vendor_NTP_Date", "Vendor NTP", "Acquisition Vendor NTP Date"), mcol("Date_Flown", "Flown", "Date Flown"), mcol("Control_In", "Control In", "Control In"),
+    mcol("Imagery_In", "Imagery In", "Imagery In"), mcol("LiDAR_In", "LiDAR In", "LiDAR In"), mcol("Date_Sent_to_Sub", "Sent to Sub", "Date Sent to Sub"),
+    mcol("Mapping_In", "Mapping In", "Mapping In Actual Date"), mcol("Actual_Client_Delivery", "Client Delivery", "Actual Client Delivery Date"),
+    { k: "next", h: "Next date", w: 92, cut: 1, t: "The first milestone still blank after the last one typed", v: (p) => steps(p).next?.[1] || "", f: (x) => `<span class="muted">${esc(x)}</span>` },
+  ],
+  billing: [...JHEAD,
+    { k: "po", h: "Client's PO", w: 84, cut: 1, t: "Client's PO - Job Number", v: (p) => p.Client_PO_Job_Number || "" },
+    { k: "inv", h: "DVT Invoice #", w: 64, cut: 1, v: (p) => p.DVT_Invoice_Number || "" },
+    { k: "cv", h: "Contract Value", num: 1, w: 76, t: "Awarded Contract Value", v: (p) => fin(p).cv, f: money, total: "sum" },
+    { k: "billed", h: "Billed", num: 1, w: 72, t: "Project Value - Billed Amount", v: (p) => fin(p).billed, f: money, total: "sum" },
+    { k: "tobill", h: "To Be Billed", num: 1, w: 72, t: "Contract Value − Billed", v: (p) => fin(p).toBill, f: money, total: "sum", cls: (x) => (x < 0 ? "red" : "") },
+    { k: "paid", h: "Paid", w: 34, t: "Invoice Paid", v: (p) => (p.Invoice_Paid ? "Yes" : ""), f: (x) => (x ? "✓" : "") },
+    { k: "unpaid", h: "Unpaid", num: 1, w: 70, t: "Billed and not yet paid", v: (p) => fin(p).unpaid || null, f: money, total: "sum", cls: (x) => (x > 0 ? "amber" : "") },
+    { k: "cost", h: "Total Cost", num: 1, w: 72, t: "Acquisition + Processing + DVT Mob Costs", v: (p) => fin(p).cost, f: money, total: "sum" },
+    { k: "cm", h: "Contribution Margin", num: 1, w: 80, t: "Contract Value − Total Cost", v: (p) => fin(p).cm, f: money, total: "sum", cls: (x) => (x < 0 ? "red" : "") },
+    { k: "cmp", h: "Margin %", num: 1, w: 50, t: "Contribution Margin ÷ Contract Value", v: (p) => fin(p).cmPct, f: pct },
+  ],
+};
+function renderProjectList() {
+  const all = S.allProjects;
+  const items = all.filter((p) => (!S.only.projects || !DONE_PROJ.includes(p.Project_Status))
+    && matches(p.Name, p.Project_Title, p.Client?.name || clientOf(p), dealOf(p)?.Proposal_Number, p.Project_Status, p.Status_Comments, p.Owner?.name)).map((p) => ({ r: p }));
+  if (!S.sort.j) S.sort.j = { k: "num", d: -1 };
+  const open = all.filter((p) => !DONE_PROJ.includes(p.Project_Status));
+  const view = JCOLS[S.jview] ? S.jview : "milestones";
+  $("#main").innerHTML = `
+    <div class="figs"><span title="Every project that is not Completed">Open projects <b>${open.length}</b></span>
+      <span title="The contract value of the open projects (backlog)">Backlog <b>${money(sumOf(open, (p) => fin(p).cv) ?? 0)}</b></span>
+      <span title="Contract value not billed yet, on every project">To be billed <b>${money(sumOf(all, (p) => (fin(p).toBill > 0 ? fin(p).toBill : null)) ?? 0)}</b></span>
+      <span title="Billed and not yet paid">Unpaid <b class="${sumOf(all, (p) => fin(p).unpaid) > 0 ? "amber" : ""}">${money(sumOf(all, (p) => fin(p).unpaid) ?? 0)}</b></span>
+      <span>Ready for invoicing <b>${all.filter((p) => p.Project_Status === "Ready for Invoicing").length}</b></span>
+      <span>Late <b class="${all.some(late) ? "red" : ""}">${all.filter(late).length}</b></span>
+      <span class="tabs">${[["milestones", "Milestones"], ["billing", "Billing"]].map(([k, h]) => `<button data-jview="${k}" class="${k === view ? "on" : ""}">${h}</button>`).join("")}</span>
+      <span class="muted">Grouped like the Projects sheet · click a row to open the project</span>${cutNote()}</div>
+    ${grid("j", JCOLS[view], items, { open: "project", group: (p) => p.Project_Status || "", order: PROJ_ORDER, groupNote: (g) => PROJ_BLOCK[g] || "",
+      empty: all.length ? "No project matches." : "No projects yet. A project is created when a version is awarded." })}`;
+}
+
+// ---------- Pipeline: one plain question, one summary table with a Group by switch ----------
+const monthOf = (s) => (s ? d10(s).slice(0, 7) : "(no date)");
+function reportDefs() {
+  const deals = S.deals.map((d) => ({ d, i: propInfo(d) }));
+  return {
+    pipeline: {
+      q: "What is open, and what is it worth?",
+      how: "One row per open proposal (every status except DVT Won, lost, Abandoned and Cancelled). Its value is the highest live version price (Superseded, Declined and Withdrawn versions left out), counted once; versions are never added together. Weighted = value × the probability Zoho gives the status (Open drops to 15% after 45 days from the Proposal Request Date). Due month: the earliest Due Date of the versions still being prepared.",
+      items: deals.filter((x) => x.i.open),
+      groups: { status: { h: "Status", f: (x) => x.d.Stage }, pm: { h: "DVT PM", f: (x) => x.d.Owner?.name }, client: { h: "Client", f: (x) => x.d.Account_Name?.name }, month: { h: "Due month", f: (x) => monthOf(x.i.due), sort: 1 } },
+      metrics: [
+        { h: "Proposals", v: (xs) => xs.length },
+        { h: "Pipeline Value", f: money, v: (xs) => sumOf(xs, (x) => x.i.pipeline) },
+        { h: "Weighted", f: money, v: (xs) => sumOf(xs, (x) => x.i.weighted) },
+        { h: "Avg Days Open", v: (xs) => { const a = avgOf(xs, (x) => x.i.daysOpen); return a == null ? null : Math.round(a); } },
+        { h: "Over 45 Days", v: (xs) => xs.filter((x) => x.i.daysOpen > 45).length || null },
+      ],
+      detail: (xs) => grid("rp", PCOLS, xs.map((x) => ({ r: x.d, i: x.i })), { open: "proposal", empty: "No open proposals." }),
+    },
+  };
+}
+function renderReports() {
+  const R = reportDefs().pipeline;
+  const gk = S.rgroup.pipeline && R.groups[S.rgroup.pipeline] ? S.rgroup.pipeline : Object.keys(R.groups)[0];
+  const g = R.groups[gk];
+  const items = R.items.filter((x) => matches(x.d.Proposal_Number, x.d.Account_Name?.name, x.d.Deal_Name, x.d.Contact_Name?.name));
+  const map = new Map();
+  for (const it of items) { const k = g.f(it) || "(blank)"; if (!map.has(k)) map.set(k, []); map.get(k).push(it); }
+  const groups = [...map.entries()].sort((a, b) => (g.sort ? cmp(a[0], b[0]) : (R.metrics[1].v(b[1], items) || 0) - (R.metrics[1].v(a[1], items) || 0)));
+  const cell = (m, xs) => { const x = m.v(xs, items); return `<td class="num">${x == null ? "" : m.f ? m.f(x) : x}</td>`; };
+  $("#main").innerHTML = `
+    <section><h2>${esc(R.q)} <span class="r"><span class="muted">Group by</span><span class="tabs">${Object.entries(R.groups).map(([k, x]) => `<button data-rgroup="${k}" class="${k === gk ? "on" : ""}">${esc(x.h)}</button>`).join("")}</span></span></h2>
+      <details class="how"><summary>How this is counted</summary>${esc(R.how)}</details>
+      <table><tr><th>${esc(g.h)}</th>${R.metrics.map((m) => `<th class="num">${m.h}</th>`).join("")}</tr>
+        ${groups.map(([k, xs]) => `<tr><td>${esc(k)}</td>${R.metrics.map((m) => cell(m, xs)).join("")}</tr>`).join("") || `<tr><td colspan="9" class="empty">Nothing to count yet.</td></tr>`}
+        ${groups.length ? `<tr class="tot" style="font-weight:600;background:#f7f8fa"><td>Total</td>${R.metrics.map((m) => cell(m, items)).join("")}</tr>` : ""}</table>
+    </section>
+    <section><h2>The records behind it <span class="muted">${items.length} · click a row to open it ${cutNote()}</span></h2>${R.detail(items)}</section>`;
+}
+
+// ---------- the bar and switching between screens ----------
+function drawBar() {
+  const m = S.mode, list = S.view === "list";
+  document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  $("#bar-list").style.display = list ? "flex" : "none";
+  $("#bar-rec").style.display = list ? "none" : "flex";
+  $("#q").style.display = m === "home" ? "none" : "";
+  $("#only-w").style.display = m === "proposals" || m === "projects" ? "" : "none";
+  $("#only-l").textContent = m === "projects" ? "Hide completed" : "Open only";
+  $("#new").style.display = m === "proposals" ? "" : "none";
+  if (m !== "proposals" || !list) $("#newform").style.display = "none";
+  $("#only").checked = !!S.only[m];
+  if (S.view === "project") {
+    const p = S.allProjects.find((x) => x.id === S.proj), from = S.projFrom && S.deals.find((d) => d.id === S.projFrom);
+    $("#back").textContent = from ? `← Back to ${from.Proposal_Number || "the proposal"}` : "← All projects";
+    $("#rec-title").textContent = p ? `${p.Name || ""} · ${p.Client?.name || clientOf(p)} · ${projTitle(p)}` : "";
+    return;
+  }
+  $("#back").textContent = S.view === "quote" ? "← Back to the proposal" : "← All proposals";
+  if (!list) $("#rec-title").textContent = S.deal ? `${S.deal.Proposal_Number || ""} · ${S.deal.Account_Name?.name || ""} · ${S.deal.Deal_Name || ""}` : "";
+}
+function draw() {
+  drawBar();
+  if (S.view === "project") return renderProject();
+  if (S.view === "quote") return renderQuotation();
+  if (S.view === "list") return ({ home: renderHome, proposals: renderProposalList, projects: renderProjectList, reports: renderReports })[S.mode]();
+  return renderProposal();
+}
+// redraw without losing the box you are in: an unsaved box waits until you leave it; a fresh box gets its focus back
+// A focused date box always waits (while a date is being typed its value reads blank). Nothing is redrawn while a mouse
+// button is down either: the redraw would replace the button or box under the pointer, and the click (fired on the
+// release) would be lost; the release draws what waited
+let pending = false, mouseAt = 0, holdTimer = null;
+const mouseHeld = () => mouseAt > 0 && Date.now() - mouseAt < 1000; // a press held over a second (or released elsewhere) stops counting
+function paint() {
+  if (mouseHeld()) { pending = true; clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (pending) paint(); }, 1010 - (Date.now() - mouseAt)); return; }
+  const a = document.activeElement;
+  const busy = a?.matches?.("textarea:not([data-f])") ? !!a.value : a?.type === "date" || (a?.matches?.("input:not([type=checkbox]):not([type=radio]),select,textarea") && a.value !== (a.dataset.was ?? a.value));
+  if (busy && a.closest("#main")) { pending = true; return; }
+  const key = !a?.closest?.("#main") ? null : a.matches("[data-f]") ? `[data-m="${a.dataset.m}"][data-id="${a.dataset.id}"][data-f="${a.dataset.f}"]` : a.id === "note-text" ? "#note-text" : null; // the note box keeps its focus too
+  let caret = null;
+  try { caret = key && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { caret = null; }
+  pending = false;
+  draw();
+  const el = key && document.querySelector(key);
+  if (el) { el.focus(); try { if (caret) el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* date boxes have no caret */ } }
+  if (MS.open) msPlace(); // an open multi-select box stays under its (redrawn) cell
+}
+// saves of the last few seconds: a refresh that left Zoho before them must not put the old value back on screen
+const recent = [];
+// the same for records added or deleted a moment ago: a refresh already on its way must not drop or bring them back
+const added = [], gone = new Map();
+function keepAddsAndDeletes() {
+  const now = Date.now();
+  for (let i = added.length - 1; i >= 0; i--) if (now - added[i].at > 30000) added.splice(i, 1);
+  for (const [id, at] of gone) if (now - at > 30000) gone.delete(id);
+  const fix = (list, m) => { const out = list.filter((x) => !gone.has(x.id)); for (const a of added) if (a.m === m && !gone.has(a.rec.id) && !out.some((x) => x.id === a.rec.id)) out.push(a.rec); return out; }; // added, then deleted: stays gone
+  S.versions = fix(S.versions, VER).filter((v) => v.Proposal?.id === S.deal?.id).sort(byVer);
+  S.quotes = fix(S.quotes, QUO).filter((q) => q.Proposal?.id === S.deal?.id);
+  S.allVersions = fix(S.allVersions, VER); S.allQuotes = fix(S.allQuotes, QUO);
+}
+function reapply() {
+  const now = Date.now();
+  for (let i = recent.length - 1; i >= 0; i--) if (now - recent[i].at > 20000) recent.splice(i, 1);
+  for (const r of recent) { const rec = recOf(r.m, r.id); if (rec) Object.assign(rec, r.data); }
+}
+async function refreshLists(force) {
+  if (!force && Date.now() - S.lastLoad < 60000) return; // loaded in the last minute: the copy here is fresh enough
+  const tok = ++S.ltok;
+  routine("Refreshing…");
+  await loadLists();
+  if (tok !== S.ltok) return;
+  if (S.view === "list" || S.view === "project") paint();
+  routine(`Up to date · ${time()} · ${S.loadSecs}s`);
+}
+function showList(mode) {
+  if ($("#status").className === "err") say(""); // another screen: an old error goes (a refresh never writes over one)
+  if (S.mode !== mode) { S.q = ""; $("#q").value = ""; }
+  S.mode = mode; S.view = "list";
+  draw();
+  refreshLists();
+}
+async function openDeal(id) {
+  if (S.deal?.id !== id) { S.award = new Set(); S.sure = null; S.stageAsk = null; S.history = []; S.notes = []; S.histFor = null; S.picked = null; S.numTries = 0; S.llTries = 9; if ($("#status").className === "err") say(""); }
+  S.mode = "proposals"; S.view = "record";
+  const cached = S.deals.find((d) => d.id === id);
+  if (cached) { // draw at once from the copy here; Zoho's latest follows
+    S.deal = cached; S.versions = S.allVersions.filter((v) => v.Proposal?.id === id).sort(byVer);
+    S.quotes = S.allQuotes.filter((q) => q.Proposal?.id === id); S.projects = S.allProjects.filter((p) => p.Proposal?.id === id);
+    pickDefault(); draw();
+  } else { S.deal = null; drawBar(); $("#main").innerHTML = `<div class="empty">Loading…</div>`; }
+  await fetchDeal(id);
+}
+// one project: drawn at once from the list's copy, then Zoho's latest. `from`: the proposal it was opened from (Back goes there).
+// The mode is "projects", so a proposal load still on its way (fetchDeal, refreshSoon) cannot draw over it
+async function openProject(id, from = null) {
+  if ($("#status").className === "err") say("");
+  if (S.proj !== id && MS.open) msClose(false);
+  if (S.mode !== "projects") { S.q = ""; $("#q").value = ""; } // another list's search text does not carry over (as showList)
+  S.mode = "projects"; S.view = "project"; S.proj = id; S.projFrom = from;
+  draw();
+  const tok = ++S.ptok;
+  routine("Refreshing…");
+  const raw = rows(await ZOHO.CRM.API.getRecord({ Entity: PROJ, RecordID: id }).catch(() => null))[0];
+  if (tok !== S.ptok || S.view !== "project" || S.proj !== id) return;
+  if (!raw) { if (!S.allProjects.some((p) => p.id === id)) $("#main").innerHTML = `<div class="empty">This project could not be loaded.</div>`; return say("This project could not be loaded from Zoho", true); }
+  const fresh = normalize(PROJ, raw), i = S.allProjects.findIndex((p) => p.id === id);
+  if (i < 0) S.allProjects.unshift(fresh); else if (notOlder(fresh, S.allProjects[i])) Object.assign(S.allProjects[i], fresh);
+  reapply(); paint(); saveCacheSoon();
+  routine("Saved in Zoho as you type · " + time());
+  // the Client's PM list (the client's contacts), for the picker
+  if (fresh.Client?.id && !S.contacts[fresh.Client.id]) contactsOf(fresh.Client.id).then(() => { if (S.proj === id) paint(); }).catch(() => {});
+}
+function pickDefault() { // the Awarded version (a won proposal), else the latest live one, else the latest
+  if (!S.versions.some((v) => v.id === S.picked)) S.picked = (S.versions.filter((v) => v[V.accepted]).pop() || S.versions.filter(isLiveVer).pop() || S.versions[S.versions.length - 1])?.id ?? null;
+}
+async function fetchDeal(id, full = true) {
+  const tok = ++S.tok; // a later click wins: an older, slower load must not draw over it
+  routine("Refreshing…");
+  const [deal, versions, quotes, projects] = await Promise.all([
+    ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: id }).then((r) => normalize("Deals", rows(r)[0])),
+    related(VER, id), related(QUO, id), related(PROJ, id).catch(() => []),
+  ]);
+  if (tok !== S.tok || !deal) { if (!deal && tok === S.tok) say("This proposal could not be loaded", true); return; }
+  const have = new Set(versions.map((v) => v.id));
+  for (const vid of (deal.Proposal_Services_Scope || []).map((r) => r.P_Version?.id).filter((x) => x && !have.has(x))) {
+    const v = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: vid }).catch(() => null))[0];
+    if (v) versions.push(normalize(VER, v));
+  }
+  // keep the lists in step with what was just loaded
+  const swap = (list, fresh, key) => list.filter((x) => x[key]?.id !== id).concat(fresh);
+  const i = S.deals.findIndex((x) => x.id === id);
+  if (i >= 0) S.deals[i] = deal; else S.deals.unshift(deal);
+  S.allVersions = swap(S.allVersions, versions, "Proposal"); S.allQuotes = swap(S.allQuotes, quotes, "Proposal"); S.allProjects = swap(S.allProjects, projects, "Proposal");
+  if (S.mode !== "proposals" || S.deal?.id !== id && S.deal) return saveCacheSoon();
+  S.deal = deal; S.versions = versions.sort(byVer); S.quotes = quotes; S.projects = projects;
+  keepAddsAndDeletes();
+  reapply();
+  pickDefault(); paint(); saveCacheSoon();
+  if (!deal.Proposal_Number && (S.numTries = (S.numTries || 0) + 1) < 4) refreshSoon(2500); // the number comes from Zoho's script a moment after Create
+  if (S.llTries < 4 && deal.City && deal.Opportunity_State && deal.LAT == null && deal.LONG == null) { S.llTries++; refreshSoon(3000); } // after a move: LAT/LONG may come later than this refresh (map lookup), so look again
+  routine("Saved in Zoho as you type · " + time());
+  if (S.history.length && S.histFor === id && !full && stageName(S.history[0].Stage) === deal.Stage) return; // a status changed here since (sent date, Lost): its history row too
+  // then, behind it: status history, notes, the Client's PM list and the vendors' contacts (for the quote-request emails)
+  const [history, notes] = await Promise.all([rel("Deals", id, "Stage_History"), rel("Deals", id, "Notes")]);
+  if (tok !== S.tok) return;
+  S.histFor = id;
+  S.history = (history || []).sort((a, b) => cmp(b.Last_Modified_Time || b.Modified_Time || b.Created_Time, a.Last_Modified_Time || a.Modified_Time || a.Created_Time));
+  S.notes = (notes || []).sort((a, b) => cmp(b.Created_Time, a.Created_Time));
+  paint();
+  const accs = [deal.Account_Name?.id, ...new Set(quotes.map((q) => q.Vendor?.id))].filter((x) => x && !S.contacts[x]);
+  if (accs.length) { await Promise.all(accs.map((a) => contactsOf(a))); if (tok === S.tok) paint(); }
+  const pm = deal.Contact_Name?.id, mine = S.contacts[deal.Account_Name?.id];
+  if (pm && mine && !mine.some((c) => c.id === pm) && !(pm in S.pmNow)) {
+    const c = rows(await ZOHO.CRM.API.getRecord({ Entity: "Contacts", RecordID: pm }).catch(() => null))[0];
+    S.pmNow[pm] = c ? c.Account_Name?.name || "" : undefined;
+    if (tok === S.tok) paint();
+  }
+}
+let refreshTimer = null;
+function refreshSoon(ms = 2500) {
+  // Zoho's scripts (numbering, margin, the one-selected rule) finish a moment after a save: pick their result up quietly
+  clearTimeout(refreshTimer);
+  const id = S.deal?.id;
+  refreshTimer = setTimeout(() => { if (S.deal?.id === id && S.mode === "proposals" && S.view !== "list") fetchDeal(id, false); }, ms);
+}
+// ---------- building blocks for the record screens ----------
+const fld = (label, html, title, cls = "") => `<div class="f ${cls}"${title ? ` title="${esc(title)}"` : ""}><label>${label}</label><div class="v">${html}</div></div>`;
+const grouped = (x) => (x == null || x === "" ? "" : Number.isFinite(Number(x)) ? Number(x).toLocaleString("en-US", { maximumFractionDigits: 6 }) : esc(x)); // 1,200 in a number box (save() takes the commas out)
+const calc = (v, isNum, cls = "") => `<span class="calc${isNum ? " num" : ""} ${cls}">${v === "" || v == null ? "&nbsp;" : v}</span>`;
+const inp = (m, id, f, value, kind, list, more = "") => kind === "date"
+  ? `<input type="date" data-m="${m}" data-id="${id}" data-f="${f}" value="${value ?? ""}">`
+  : kind === "num" || kind === "int" || kind === "money"
+    ? `<input class="num" data-m="${m}" data-id="${id}" data-f="${f}" data-k="${kind === "money" ? "num" : kind}" value="${kind === "money" ? money(value) : grouped(value)}">`
+    : kind === "bool"
+      ? `<input type="checkbox" data-m="${m}" data-id="${id}" data-f="${f}" data-k="bool" ${value ? "checked" : ""}>`
+      : `<input data-m="${m}" data-id="${id}" data-f="${f}" value="${esc(value)}"${list ? ` list="${list}" placeholder="type or pick"` : ""} ${more}>`;
+const sel = (m, id, f, value, options, blank = true) => `<select data-m="${m}" data-id="${id}" data-f="${f}">${blank ? `<option value=""${value ? "" : " selected"}></option>` : ""}${options.map((o) => `<option${o === value ? " selected" : ""}>${esc(o)}</option>`).join("")}${value && !options.includes(value) ? `<option selected>${esc(value)}</option>` : ""}</select>`;
+// a lookup chosen from a short list of records (value = the record id)
+const selId = (m, id, f, current, options) => `<select data-m="${m}" data-id="${id}" data-f="${f}" data-k="lookup"><option value=""></option>${options.map((o) => `<option value="${o.id}"${o.id === current?.id ? " selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`;
+// DVT PM: one of the account's active users (saved as the record's Owner: the Deal's, or the project's)
+function userSel(d, m = "Deals") {
+  const us = S.users.slice();
+  if (d.Owner?.id && !us.some((u) => u.id === d.Owner.id)) us.unshift({ id: d.Owner.id, name: d.Owner.name || "(user)" });
+  return `<select data-m="${m}" data-id="${d.id}" data-f="Owner" data-k="user">${us.map((u) => `<option value="${u.id}"${u.id === d.Owner?.id ? " selected" : ""}>${esc(u.name)}</option>`).join("")}</select>`;
+}
+// State: Zoho keeps the full name ("Michigan", "Florida (United States)"); the list shows the 2-letter code, sorted by code
+const STATE_CODES = { alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE", florida: "FL", georgia: "GA",
+  hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA",
+  michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM",
+  "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
+  "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+  "district of columbia": "DC", "washington dc": "DC", "puerto rico": "PR", guam: "GU", "virgin islands": "VI", "us virgin islands": "VI", "united states virgin islands": "VI",
+  "virgin islands us": "VI", "american samoa": "AS", "northern mariana islands": "MP", "commonwealth of the northern mariana islands": "MP",
+  "united states minor outlying islands": "UM", "us minor outlying islands": "UM", "minor outlying islands": "UM",
+  "armed forces americas": "AA", "armed forces europe": "AE", "armed forces pacific": "AP" };
+const stateCode = (name) => STATE_CODES[String(name || "").replace(/\s*\(united states\)\s*$/i, "").toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ").trim()] || "";
+function stateSel(d) {
+  const names = picklist("Deals", "Opportunity_State");
+  if (d.Opportunity_State && !names.includes(d.Opportunity_State)) names.push(d.Opportunity_State);
+  const list = names.map((n) => ({ n, c: stateCode(n) })).sort((a, b) => (a.c ? 0 : 1) - (b.c ? 0 : 1) || cmp(a.c || a.n, b.c || b.n)); // a name with no code: shown as is, after the codes
+  return `<select data-m="Deals" data-id="${d.id}" data-f="Opportunity_State" title="${esc(d.Opportunity_State || "State")}"><option value=""></option>${list.map((o) => `<option value="${esc(o.n)}" title="${esc(o.n)}"${o.n === d.Opportunity_State ? " selected" : ""}>${esc(o.c || o.n)}</option>`).join("")}</select>`;
+}
+const stCode = (x) => (/^[A-Z]{2}$/.test(String(x || "").trim()) ? String(x).trim() : stateCode(x)); // "MI" or "Michigan" -> "MI"
+const dealState = (x) => { const c = stCode(x); return c ? picklist("Deals", "Opportunity_State").find((n) => stateCode(n) === c) || "" : ""; }; // a location's state as the proposal's list writes it
+const shortSensor = (n) => { n = String(n || ""); const i = n.indexOf(" - "); return i > 0 ? n.slice(i + 3) : n; }; // "Skyline - UltraCam + LiDAR" -> "UltraCam + LiDAR"
+const locsOf = (accId) => S.allLocations.filter((l) => l.Company?.id === accId);
+const locCS = (l) => [l.Address_City, stCode(l.Address_State_Province) || l.Address_State_Province].filter(Boolean).join(", ");
+// the client's location a new proposal starts from: its only one, else its first Headquarters (the site is often elsewhere: shown, never forced)
+const locLL = (l) => (l.Address_Coordinates_Latitude1 != null && l.Address_Coordinates_Longitude1 != null ? { LAT: num(l.Address_Coordinates_Latitude1), LONG: num(l.Address_Coordinates_Longitude1) } : {}); // a location's own coordinates, for the proposal
+const homeLoc = (accId) => { const l = locsOf(accId).filter((x) => x.Address_City); return l.length === 1 ? l[0] : l.find((x) => x.Location_Type === "Headquarters") || null; };
+const miles = (a, b, c, d) => { const r = (x) => (x * Math.PI) / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 7917.6 * Math.asin(Math.sqrt(h)); }; // great-circle miles
+// how well a vendor fits this job: [Do Not Use or Inactive, no sensor of the version's kind, not near, Vendor Status, miles]
+// (lower first) and the grey note. Near: a location within its radius of the site, else one in the site's state
+function vendorFit(a, kind, ctx) {
+  const st = a.DV_Status || "", bad = BAD_VENDOR.includes(st) ? 1 : 0, notes = [st];
+  let miss = 0, near = 0, dist = 0;
+  if (kind === "acq") {
+    const tech = listOf(ctx.ver?.Sensor_Technology), plat = listOf(ctx.ver?.Acquisition_Platform), own = S.allSensors.filter((x) => x.Company?.id === a.id);
+    const fit = own.find((x) => (!tech.length || listOf(x.Sensor_Technology).some((t) => tech.includes(t))) && (!plat.length || listOf(x.Acquisition_Platform).some((t) => plat.includes(t))));
+    if (tech.length || plat.length) { miss = fit ? 0 : 1; notes.push(fit ? shortSensor(fit.Name) : own.length ? "no sensor of this kind" : "no sensors on file"); }
+    else if (own.length) notes.push(own.length === 1 ? shortSensor(own[0].Name) : own.length + " sensors");
+    near = 2; dist = Infinity; let best = null;
+    for (const l of locsOf(a.id)) {
+      const la = num(l.Address_Coordinates_Latitude1), lo = num(l.Address_Coordinates_Longitude1), rad = num(l.Radius_mi);
+      const mi = ctx.lat != null && ctx.lon != null && la != null && lo != null ? miles(ctx.lat, ctx.lon, la, lo) : null;
+      const tier = mi != null && rad != null && mi <= rad ? 0 : ctx.st && stCode(l.Address_State_Province) === ctx.st ? 1 : 2;
+      if (tier < near || (tier === near && (mi ?? Infinity) < dist)) { near = tier; dist = mi ?? Infinity; best = { l, mi, rad }; }
+    }
+    if (best?.mi != null) notes.push(`${Math.round(best.mi).toLocaleString("en-US")} mi from ${best.l.Address_City || "its base"}${best.rad != null ? ` (radius ${best.rad})` : ""}`);
+    else if (best && near === 1) notes.push("based in " + ctx.st);
+  }
+  return { key: [bad, miss, near, STATUS_RANK[st] ?? 3, dist], note: notes.filter(Boolean).join(" · "), bad };
+}
+// a multi-select field: the cell shows the chosen values as short text; a click or Enter opens the box of ticks (msOpen below)
+const multi = (m, id, f, vals, off = "", label = "") => { const t = listOf(vals).join(", "), shown = label || t; return `<button type="button" class="ms" data-ms="1" data-m="${m}" data-id="${id}" data-f="${f}" title="${esc(off || (label ? label + (t ? ": " + t : "") : t) || "Click to pick")}"${off ? " disabled" : ""}>${off && !shown ? `<span class="muted">${esc(off)}</span>` : esc(shown) || "&nbsp;"}</button>`; };
+// a fixed-width table head: [label, width in px (none: shares the rest of the width; a word: a col class whose width is in the
+// CSS), class ("num" right-aligned, "c" centred), tooltip]
+const fixedHead = (cols) => `<colgroup>${cols.map((c) => `<col${typeof c[1] === "string" ? ` class="${c[1]}"` : c[1] ? ` style="width:${c[1]}px"` : ""}>`).join("")}</colgroup><tr>${cols.map((c) => `<th class="${c[2] || ""}"${c[3] ? ` title="${esc(c[3])}"` : ""}>${esc(c[0])}</th>`).join("")}</tr>`;
+// a type-to-search list (clickable inside Zoho's frame, unlike a native dropdown) that saves a lookup
+const lookupPick = (kind, acc, m, id, f, current, placeholder) => `<span class="pick"><input data-pick="${kind}" data-acc="${acc || ""}" data-act="set" data-pm="${m}" data-pid="${id}" data-pf="${f}" value="${esc(current?.name || "")}" placeholder="${placeholder}" autocomplete="off"><div class="opts"></div></span>`;
+const zohoBtn = (ent, id, what = "Open in Zoho: attachments, notes, history") => `<button class="ico" data-zoho="${id}" data-ent="${ent}" title="${esc(what)}">↗</button>`;
+
+// the client's locations, one click away from City - State (a recurring site: a plant, a landfill, a township office)
+const sitesBtn = (d) => (d.Account_Name && locsOf(d.Account_Name.id).some((l) => l.Address_City)
+  ? `<span class="pick inline sites"><button type="button" class="ico" data-sites="${d.id}" title="Use one of ${esc(d.Account_Name.name)}'s locations">⌖</button><div class="opts"></div></span>` : "");
+// a Client's PM who has left the client: the proposal keeps them (history), with a note of where they are now
+function pmMoved(d, html) {
+  const pm = d.Contact_Name?.id, list = S.contacts[d.Account_Name?.id];
+  if (!pm || !list || list.some((c) => c.id === pm)) return html;
+  const now = S.pmNow[pm], txt = now === undefined ? "moved" : now ? "now at " + now : "no company now";
+  return `<span class="cs">${html}<span class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%" title="${esc(`${d.Contact_Name.name} is no longer a contact of ${d.Account_Name.name}${now ? ": now at " + now : ""}. This proposal keeps them; pick today's contact if the work goes on`)}">${esc(txt)}</span></span>`;
+}
+
+// ---------- one proposal ----------
+function gmail(to, subject, body) { return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to || "")}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }
+function requestMail(q, v) {
+  // REQUEST_EMAIL (top of this script) filled in from the proposal, the version and the quote
+  const d = S.deal, acq = q.Quote_Type === "Acquisition", lin = num(v?.Linear_Miles) > 0;
+  const people = S.contacts[q.Vendor?.id] || [];
+  const contact = people.find((c) => c.DV_Primary && c.Email) || people.find((c) => c.Email) || null; // the vendor's primary contact
+  const val = {
+    first_name: contact?.First_Name || REQUEST_EMAIL.first_name_if_none, quote_kind: acq ? "data acquisition" : "mapping",
+    opportunity: d.Deal_Name || "", city: d.City || "", state: stateCode(d.Opportunity_State) || d.Opportunity_State || "",
+    version: v ? fullVer(v) : "", title: v?.Name || "",
+    deliverables: listOf(v?.Proposal_Deliverables).join(", "), platform: listOf(v?.Acquisition_Platform).join(", "), sensor_technology: listOf(v?.Sensor_Technology).join(", "),
+    mapping_acres: plain(v?.[V.acres]), linear_miles: lin ? plain(v.Linear_Miles) : "", linear_width: lin ? plain(v.Linear_Width_ft) : "",
+    flight_acres: acq ? plain(q.Flight_Acres) : "", gsd: acq ? plain(q.GSD_cm) : "", lidar_ppsm: acq ? plain(q.LiDAR_PPSM) : "",
+    due_date: v?.Due_Date ? longDate(v.Due_Date) : "", include: REQUEST_EMAIL.include[acq ? "Acquisition" : "Mapping"], dvt_pm: d.Owner?.name || "",
+  };
+  const fill = (text) => text.split("\n").map((line) => {
+    const keys = [...line.matchAll(/\{(\w+)\}/g)].map((x) => x[1]);
+    if (keys.length && keys.every((k) => !val[k])) return null; // nothing to fill in: the line is left out
+    return line.replace(/(, )?\{(\w+)\}/g, (all, sep, k) => (val[k] ? (sep || "") + val[k] : ""));
+  }).filter((x) => x != null).join("\n").replace(/\n{3,}/g, "\n\n");
+  return gmail(contact?.Email || "", fill(REQUEST_EMAIL.subject), fill(REQUEST_EMAIL.body));
+}
+// Award: the versions the client awarded (ticked) close the proposal as DVT Won; Zoho makes one project per Awarded version.
+// Only a version with a Proposal Total that is not Withdrawn can be awarded: a tick left on one that has since lost its
+// price or been Withdrawn is dropped (and an armed Confirm with it), so Award never sends it. The Acquisition Platform (or an
+// imported version's Sensor Type) sets the project number's letter (P, D, M, S, O): without one Zoho would guess P - Plane
+const hasPlatform = (v) => listOf(v.Acquisition_Platform).length > 0 || !!v.Sensor_Type;
+const canAward = (v) => !!num(v[V.price]) && v.Status !== "Withdrawn" && hasPlatform(v);
+function awardIdsNow() {
+  for (const v of S.versions) if (S.award.has(v.id) && !canAward(v)) { S.award.delete(v.id); if (S.sure === "award") S.sure = null; }
+  return S.versions.filter((v) => S.award.has(v.id)).map((v) => v.id);
+}
+function awardButton(ids, total) {
+  const what = ids.length ? `${ids.map((id) => verLabel(S.versions.find((v) => v.id === id))).join(" + ")} · ${money(total)}` : "";
+  return `<button class="green" id="award-go" ${ids.length ? "" : "disabled"} title="${ids.length ? "DVT Won: a project for each ticked version; the other open versions become Declined" : "Tick Award on the versions the client awarded"}">${S.sure === "award" ? `Confirm: ${what}` : `Award ticked${what ? ": " + what : ""}`}</button>`;
+}
+// the column widths of the record tables (fixedHead): they fit a 1200px widget. The columns without a width share the rest:
+// the Summary's Proposal Title and two vendor columns, the Versions' Proposal Title, the acquisition quotes' Vendor and Sensor
+const SUM_COLS = [["Version ID", 72], ["Proposal Title"], ["Proposal Total", 76, "num"], ["$/Acre or $/Mile", 72, "num", "Proposal Total ÷ Mapping Acres, or ÷ Linear Miles for a linear version"],
+  ["Mapping Acres or Linear Miles", 96, "num"], ["Acq Cost", 72, "num", "The selected acquisition quotes, added up"], ["Mapping Cost", 72, "num", "The selected mapping quote"],
+  ["Contribution Margin", 84, "num", "Proposal Total − (Acq Cost + Mapping Cost)"], ["CM %", 50, "num", "Contribution Margin ÷ Proposal Total"], ["Version Status", 112],
+  ["Acquisition Vendor"], ["Mapping Vendor"], ["DVT Project #", 100, "", "The project made when the version was awarded: click to open it"]];
+const VER_COLS = [["Award", 40, "c", "Awarded by the client: tick the versions, then Award ticked"], ["Version ID", 70], ["Proposal Title"], ["Proposal Total", 70, "num"],
+  ["$/Acre", 54, "num", "Proposal Total ÷ Mapping Acres"], ["Mapping Acres", 54, "num"], ["Linear Miles", 48, "num"], ["Linear Width (ft)", 56, "num"],
+  ["$/Linear Mile", 66, "num", "Proposal Total ÷ Linear Miles (N/A when the version is not linear)"], ["Proposal Deliverables", "lst"], ["Acquisition Platform", "lst"], ["Sensor Technology", "lst"],
+  ["Version Status", 112, "", "Awarded comes only from Award"], ["Version Request\u00a0Date", 76], ["Due Date", 74], ["Proposal Sent Date", 74, "", "Typing it marks the version Submitted (and the opportunity Open)"], ["", 46]];
+const ACQ_COLS = [["Selected", 52, "c", "The quotes DroneView would use: several may be selected, their costs are added"], ["Vendor"], ["Sensor", 0, "", "The vendor's sensor (from its Sensors on the Company page), or the Sensor Technology"], ["Cost", 72, "num"],
+  ["$/Flight Acre", 62, "num", "Cost ÷ this quote's Flight Acres"], ["Frame Count", 54, "num"], ["GSD (cm)", 52, "num"], ["LiDAR PPSM", 56, "num"], ["Flight Acres", 62, "num"],
+  ["Quote Date Received", 80], ["Status", 114], ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
+const MAP_COLS = [["Selected", 52, "c", "The quote DroneView would use: one per version"], ["Vendor"], ["Cost", 72, "num"], ["$/Acre", 62, "num", "Cost ÷ this version's Mapping Acres"],
+  ["$/Linear Mile", 66, "num", "Cost ÷ this version's Linear Miles (N/A when the version is not linear)"], ["Turnaround Days", 72, "num"], ["Quote Date Received", 80], ["Status", 114],
+  ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
+function renderProposal() {
+  const d = S.deal;
+  if (!d) { $("#main").innerHTML = `<div class="empty">This proposal could not be loaded.</div>`; return; }
+  const won = d.Stage === "DVT Won";
+  const accepted = S.versions.filter((v) => v[V.accepted]);
+  const projects = S.projects.length ? S.projects : S.allProjects.filter((p) => p.Proposal?.id === d.id);
+  const locked = won || projects.length > 0; // awarded: no more versions or awards here (more work is an add-on)
+  const info = propInfo(d, S.versions); // this proposal's versions as just loaded, not the list's copy
+  const awardIds = awardIdsNow();
+  const awardTotal = sumOf(S.versions.filter((v) => awardIds.includes(v.id)), (v) => num(v[V.price]));
+  const noteBox = $("#note-text"), draft = noteBox?.dataset.deal === d.id ? noteBox.value : ""; // a note being typed survives the redraw
+  const addonDeals = S.deals.filter((x) => x.Parent_Project && projects.some((p) => p.id === x.Parent_Project.id)); // add-on proposals on this one's project(s)
+  const projOf = (v) => projects.find((p) => p.Version?.id === v.id);
+  const picked = S.versions.find((v) => v.id === S.picked);
+
+  // ---- Opportunity: only what the user types, three columns ----
+  const addOn = !!d.Add_On_Opportunity || /^Add On/i.test(d.Opportunity_Type || "") || !!d.Parent_Project; // older add-ons carry only the type and the parent
+  const parent = d.Parent_Project ? { name: S.allProjects.find((p) => p.id === d.Parent_Project.id)?.Name || d.Parent_Project.name } : null;
+  const drive = d.Google_Drive_Folder ? (/^https?:\/\//i.test(d.Google_Drive_Folder) ? d.Google_Drive_Folder : "https://" + d.Google_Drive_Folder) : "";
+  const ask = S.stageAsk;
+  const askHtml = ask ? `<span class="ask">${ask.ids.length} open version${ask.ids.length > 1 ? "s" : ""} (${ask.ids.map((id) => verLabel(S.versions.find((v) => v.id === id))).join(", ")}) will be marked ${ask.as}.${ask.saving ? " Saving…" : ` <button class="green" data-stagego="1">Mark and save</button><button data-stagecancel="1">Cancel</button>`}</span>` : "";
+  const opp = `
+  <section><h2>Opportunity<span class="r">${askHtml}${projects.map((p) => `<button data-addon="${p.id}" title="More work for this client on ${esc(p.Name)}: a new proposal (Add On), priced like any other; awarding it makes ${esc(p.Name)}-1, -2">+ Add-on${projects.length > 1 ? " to " + esc(p.Name) : " proposal"}</button>`).join("")}${zohoBtn("Deals", d.id, "Open the Deal in Zoho: emails, attachments, timeline")}</span></h2>
+    <div class="grid3">
+      ${fld("Proposal ID", calc(esc(d.Proposal_Number || "")), "Set by Zoho: the year and a running number")}
+      ${fld("Opportunity Name", inp("Deals", d.id, "Deal_Name", d.Deal_Name))}
+      ${fld("City - State", `<span class="cs">${inp("Deals", d.id, "City", d.City, "", "", 'placeholder="City"')}${stateSel(d)}${sitesBtn(d)}</span>`,
+        d.LAT != null && d.LONG != null ? `LAT ${d.LAT}, LONG ${d.LONG}: from the client's location, else an earlier proposal or a company location in the same City and State, else Zoho's map lookup` : "LAT/LONG come from the client's location, else an earlier proposal or a company location in the same City and State, else Zoho's map lookup (none found yet)")}
+      ${fld("Opportunity Status", won ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage").filter((x) => x !== "DVT Won"), false), won ? "Set by Award on the versions" : "DVT Won comes only from Award on the versions")}
+      ${locked // won: the tick can no longer renumber or link the project, so it is read-only; more work is "+ Add-on proposal" (Dec 8)
+        ? fld("Add On", `<span class="cs">${calc(addOn ? `Yes${parent?.name ? " · " + esc(parent.name) : ""}` : "No")}${addOn && d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : ""}</span>`, "Won: for more work on this job use + Add-on proposal. To correct an old award, ask an administrator (Zoho's Deal and Project pages)")
+        : fld("Add On", `<span class="cs">${inp("Deals", d.id, "Add_On_Opportunity", addOn, "bool")}${addOn ? lookupPick("projects", "", "Deals", d.id, "Parent_Project", parent, "Parent Project: type a number or name") + (d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : "") : '<span class="muted">No</span>'}</span>`, "An add-on is more work on an existing project: tick it and pick the Parent Project")}
+      ${fld("Proposal Request Date", inp("Deals", d.id, "Proposal_Request_Date", d.Proposal_Request_Date, "date"))}
+      ${fld("Client", d.Account_Name ? `<button class="link" data-gocompany="${d.Account_Name.id}" title="Open the company in Zoho (Accounts)">${esc(d.Account_Name.name)}</button>` : calc(""))}
+      ${fld("Client's PM", d.Account_Name ? pmMoved(d, lookupPick("contacts", d.Account_Name.id, "Deals", d.id, "Contact_Name", d.Contact_Name, "pick a contact")) : calc(""))}
+      ${fld("DVT PM", userSel(d))}
+      ${fld("Google Drive folder", `<span class="cs">${inp("Deals", d.id, "Google_Drive_Folder", d.Google_Drive_Folder, "", "", 'placeholder="paste the folder link"')}${drive ? `<a class="mail" href="${esc(drive)}" target="_blank" rel="noopener" title="Open the folder in a new tab">Open</a>` : ""}</span>`)}
+      ${fld("Next Follow Up", inp("Deals", d.id, "DV_Next_Follow_Up", d.DV_Next_Follow_Up, "date"), "The proposal shows on Home from this date")}
+      ${fld("Market Sector", sel("Deals", d.id, "Market_Sector", d.Market_Sector, picklist("Deals", "Market_Sector")), "Changing it removes the sub sectors of the old sector")}
+      ${fld("Market Sub Sector", multi("Deals", d.id, "Market_Sub_Sector", d.Market_Sub_Sector, S.sectorMap && !d.Market_Sector ? "pick a Market Sector first" : ""), "Several may be ticked: only the chosen sector's")}
+      ${fld("Comments", `<textarea data-m="Deals" data-id="${d.id}" data-f="Description" placeholder="Proposal Comments">${esc(d.Description || "")}</textarea>`, "Saved when you leave the box", "tall")}
+    </div>
+  </section>`;
+
+  // ---- Proposal Summary: every version, read-only; the money lives here ----
+  const figs = won ? `Won ${money(info.top)}` : info.open ? [info.pipeline != null ? `Pipeline ${money(info.pipeline)}` : "", info.prob != null ? info.prob + "%" : "", info.weighted != null ? `Weighted ${money(info.weighted)}` : "", info.daysOpen != null ? `<span class="${info.daysOpen > 45 ? "amber" : ""}">open ${info.daysOpen} ${info.daysOpen === 1 ? "day" : "days"}</span>` : ""].filter(Boolean).join(" · ") : "";
+  const sRows = S.versions.map((v) => {
+    const c = verCalc(v, S.quotes), pj = projOf(v), acres = num(v[V.acres]);
+    const chosen = (type) => S.quotes.filter((q) => q.Version?.id === v.id && q.Quote_Type === type && q.Selected).sort(byAge).map((q) => q.Vendor?.name || "").filter(Boolean).join(", "); // in the quote tables' order
+    const av = chosen("Acquisition"), mv = chosen("Mapping");
+    return `<tr class="click${v.id === S.picked ? " sel" : ""}" data-v="${v.id}">
+      <td><b>${esc(fullVer(v))}</b></td><td title="${esc(v.Name)}">${esc(v.Name)}</td>
+      <td class="num">${money(v[V.price])}</td>
+      <td class="num">${c.linear ? (c.perMile != null ? money(c.perMile) + "/mi" : "") : c.perAcre != null ? money(c.perAcre) + "/ac" : ""}</td>
+      <td class="num">${c.linear ? plain(c.miles) + " mi" : acres ? plain(acres) + " ac" : ""}</td>
+      <td class="num">${money(c.acq)}</td><td class="num">${money(c.map)}</td><td class="num"><b>${money(c.cm)}</b></td><td class="num">${pct(c.cmPct)}</td>
+      <td>${pill(v.Status || "Preparing Proposal")}</td>
+      <td title="${esc(av)}">${esc(av)}</td><td title="${esc(mv)}">${esc(mv)}</td>
+      <td>${pj ? `<button class="link" data-goproject="${pj.id}" title="Open the project">${esc(pj.Name)}</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+  const summary = `
+  <section><h2>Proposal Summary <span class="muted">${figs}</span><span class="r">${addonDeals.length ? `<span class="muted">Add-ons</span> ${addonDeals.map((x) => `<button class="link" data-goproposal="${x.id}">${esc(x.Proposal_Number || "(new)")}</button> ${pill(x.Stage)}`).join(" ")}` : ""}
+      ${S.versions.length ? '<button id="quotation" title="The client quotation: print it or save it as a PDF; never shows costs">Quotation</button>' : ""}</span></h2>
+    <div class="qscroll"><table class="ft" style="min-width:1130px">${fixedHead(SUM_COLS)}${sRows || `<tr><td colspan="${SUM_COLS.length}" class="empty">No versions yet. Click + Version.</td></tr>`}</table></div>
+  </section>`;
+
+  // ---- Versions: scope, lists, dates and status, typed in place ----
+  const verStatuses = picklist(VER, "Status").filter((x) => x !== "Awarded"); // Awarded only through Award
+  const vRows = S.versions.map((v) => {
+    const c = verCalc(v, S.quotes), pj = projOf(v), acc = v[V.accepted], st = v.Status || "Preparing Proposal";
+    const canDel = !acc && !pj && !v.Project && st === "Preparing Proposal" && !v.Proposal_Sent_Date; // never a sent version: it keeps its vendor prices
+    const keep = acc || pj || v.Project ? "An awarded version is kept with its project" : "Sent versions are kept with their vendor prices";
+    const award = locked ? (acc ? "✓" : "")
+      : `<input type="checkbox" data-award="${v.id}" ${S.award.has(v.id) ? "checked" : ""} ${!num(v[V.price]) ? 'disabled title="Type the Proposal Total first"' : st === "Withdrawn" ? 'disabled title="A Withdrawn version cannot be awarded"' : !hasPlatform(v) ? 'disabled title="Pick the Acquisition Platform first: it sets the project number letter"' : 'title="Awarded by the client"'}>`;
+    return `<tr class="click${v.id === S.picked ? " sel" : ""}" data-v="${v.id}">
+      <td class="c">${award}</td>
+      <td><b>${esc(fullVer(v))}</b></td>
+      <td>${inp(VER, v.id, "Name", v.Name, "", "", `class="ell" title="${esc(v.Name)}"`)}</td>
+      <td class="num">${acc && locked ? `<span class="calc num" title="Awarded: the contract value is kept on the project now; change it there">${money(v[V.price])}</span>` : inp(VER, v.id, V.price, v[V.price], "money")}</td>
+      <td class="num">${c.perAcre != null ? rate(c.perAcre) : c.price != null && !c.linear ? '<span class="muted" title="Type the Mapping Acres: $/acre and the quotes\' cost per acre are worked out from it">acres?</span>' : ""}</td>
+      <td class="num">${inp(VER, v.id, V.acres, v[V.acres], "num")}</td>
+      <td class="num">${inp(VER, v.id, "Linear_Miles", v.Linear_Miles, "num")}</td>
+      <td class="num">${inp(VER, v.id, "Linear_Width_ft", v.Linear_Width_ft, "num")}</td>
+      <td class="num">${c.linear ? rate(c.perMile) : '<span class="muted" title="Not linear: type the Linear Miles">N/A</span>'}</td>
+      <td>${multi(VER, v.id, "Proposal_Deliverables", v.Proposal_Deliverables)}</td>
+      <td>${multi(VER, v.id, "Acquisition_Platform", v.Acquisition_Platform)}</td>
+      <td>${multi(VER, v.id, "Sensor_Technology", v.Sensor_Technology)}</td>
+      <td>${acc ? pill("Awarded") : sel(VER, v.id, "Status", st, verStatuses, false)}</td>
+      <td class="d">${inp(VER, v.id, "Date_of_Proposal", v.Date_of_Proposal, "date")}</td>
+      <td class="d">${inp(VER, v.id, "Due_Date", v.Due_Date, "date")}</td>
+      <td class="d">${inp(VER, v.id, "Proposal_Sent_Date", v.Proposal_Sent_Date, "date")}</td>
+      <td class="c act"${canDel ? "" : ` title="${keep}"`}>${locked ? "" : `<button class="ico" data-dup="${v.id}" title="Duplicate: a new version (a revision) with this version's fields and quotes">⧉</button>`}${!canDel ? "" : S.sure === "delv:" + v.id ? `<button class="red" data-delv="${v.id}" title="Deletes this version and its quotes">Delete?</button>` : `<button class="ico" data-delv="${v.id}" title="Delete this version (and its quotes)">✕</button>`}</td>
+    </tr>`;
+  }).join("");
+  const versions = `
+  <section><h2>Versions <span class="muted">click a row to see its quotes${locked ? "" : " · tick Award on the versions the client awards"}</span>
+    <span class="r">${accepted.length ? pill("Won · Awarded " + accepted.map(verLabel).join(" + ")) : ""}${locked ? "" : awardButton(awardIds, awardTotal) + '<button id="addv" title="A new version with the latest version\'s fields (not its quotes)">+ Version</button>'}</span></h2>
+    <div class="qscroll"><table class="ft" style="min-width:1160px">${fixedHead(VER_COLS)}${vRows || `<tr><td colspan="${VER_COLS.length}" class="empty">No versions yet. Click + Version.</td></tr>`}</table></div>
+  </section>`;
+
+  // ---- the picked version's quotes ----
+  const qStatuses = picklist(QUO, "Quote_Status");
+  const quoteTable = (type) => {
+    const acq = type === "Acquisition", cols = acq ? ACQ_COLS : MAP_COLS;
+    const list = S.quotes.filter((q) => q.Version?.id === S.picked && q.Quote_Type === type).sort(byAge); // oldest first, always in the same order
+    const totals = list.filter((q) => !DECLINED.includes(q.Quote_Status)).map(qTotal).filter((x) => x != null);
+    const low = totals.length > 1 ? Math.min(...totals) : null;
+    const acres = picked ? num(picked[V.acres]) : null, miles = picked ? num(picked.Linear_Miles) : null;
+    const body = list.length ? list.map((q) => {
+      const t = qTotal(q), vid = q.Vendor?.id, isLow = low != null && t === low, fa = num(q.Flight_Acres);
+      const qid = /^(AQ|MQ)\d+$/.test(q.Name || "") ? q.Name : "";
+      return `<tr>
+        <td class="c"><input type="${acq ? "checkbox" : "radio"}" name="sel-${type}" data-select="${q.id}" ${q.Selected ? "checked" : ""} ${won ? "disabled" : ""} title="${acq ? "Selected: several acquisition quotes may be selected (their costs are added)" : "Selected: the one mapping quote DroneView would use"}"></td>
+        <td>${q.Selected ? "<b>" : ""}${vid ? `<button class="link" style="font-weight:inherit;text-decoration:none;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis" data-gocompany="${vid}" title="${esc(q.Vendor?.name || "")}: open the vendor in Zoho (Accounts)">${esc(q.Vendor?.name || "")}</button>` : ""}${q.Selected ? "</b>" : ""}</td>
+        ${acq ? `<td>${multi(QUO, q.id, "Sensor_Technology", q.Sensor_Technology, "", q.Acquisition_Sensor?.id ? shortSensor(q.Acquisition_Sensor.name) : "")}</td>` : ""}
+        <td class="num ${isLow ? "low" : ""}" ${isLow ? 'title="Lowest cost"' : ""}>${won && q.Selected ? `<span class="calc num" title="Selected on a won proposal: the cost was copied to the project; change it there">${money(q.Cost)}</span>` : inp(QUO, q.id, "Cost", q.Cost, "money")}</td>
+        ${acq ? `<td class="num">${t != null && fa ? rate(t / fa) : ""}</td>
+        <td class="num">${inp(QUO, q.id, "Frame_Count", q.Frame_Count, "int")}</td>
+        <td class="num">${inp(QUO, q.id, "GSD_cm", q.GSD_cm, "num")}</td>
+        <td class="num">${inp(QUO, q.id, "LiDAR_PPSM", q.LiDAR_PPSM, "num")}</td>
+        <td class="num">${inp(QUO, q.id, "Flight_Acres", q.Flight_Acres, "num")}</td>`
+        : `<td class="num">${t != null && acres ? rate(t / acres) : t != null && !(miles > 0) ? '<span class="muted" title="Type the Mapping Acres of this version">acres?</span>' : ""}</td>
+        <td class="num">${miles > 0 ? (t != null ? rate(t / miles) : "") : '<span class="muted" title="Not linear: this version has no Linear Miles">N/A</span>'}</td>
+        <td class="num">${inp(QUO, q.id, "Turnaround_Days", q.Turnaround_Days, "int")}</td>`}
+        <td class="d">${inp(QUO, q.id, "Quote_Date", q.Quote_Date, "date")}</td>
+        <td>${sel(QUO, q.id, "Quote_Status", q.Quote_Status, qStatuses)}</td>
+        <td class="c"><a class="mail" data-req="${q.id}" href="${esc(requestMail(q, picked))}" target="_blank" rel="noopener" title="Gmail opens with the request filled in${q.Quote_Status ? "" : "; the status becomes Quote Requested"}">✉ Email</a></td>
+        <td class="c">${zohoBtn(QUO, q.id, `Open the quote in Zoho${qid ? " (Quote ID " + qid + ")" : ""}: attach the vendor's PDF there`)}</td>
+        <td class="c act">${won && q.Selected ? "" : delWait.has(q.id) ? '<button class="ico" disabled title="Deleting: waits until Zoho has finished the last change on this version">…</button>' : S.sure === "delq:" + q.id ? `<button class="red" data-delq="${q.id}">Delete?</button>` : `<button class="ico" data-delq="${q.id}" title="Delete this quote">✕</button>`}</td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="${cols.length}" class="empty">No ${acq ? "data acquisition" : "mapping"} quotes for ${picked ? "version " + esc(fullVer(picked)) : "this version"} yet.${!won && picked ? ' Type a vendor in "+ Quote" to add one.' : ""}</td></tr>`;
+    const chosen = list.filter((q) => q.Selected);
+    return `<section><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${won ? " · <b>Won: the selection is locked</b> (it was copied to the project)" : ""}</span>
+      <span class="r">${won || !picked ? "" : `<span class="pick inline"><input data-pick="companies" data-act="newquote:${type}" placeholder="+ Quote: type a vendor" autocomplete="off"><div class="opts"></div></span>`}</span></h2>
+      <div class="qscroll"><table class="ft" style="min-width:${acq ? 960 : 780}px">${fixedHead(cols)}${body}</table></div></section>`;
+  };
+
+  const histRows = S.history.map((h) => `<tr><td>${fmtD(d10(h.Last_Modified_Time || h.Modified_Time || h.Created_Time))}</td><td>${pill(stageName(h.Stage))}</td><td>${esc(h.Modified_By?.name || h.modified_by?.name || h.Created_By?.name || "")}</td></tr>`).join("");
+  const notes = S.notes.map((n) => `<div class="note">${esc(n.Note_Content || n.Note_Title || "")}<div class="muted">${fmtD(d10(n.Created_Time))} · ${esc(n.Owner?.name || n.Created_By?.name || "")}</div></div>`).join("");
+  $("#main").innerHTML = `${opp}${summary}${versions}
+  ${quoteTable("Acquisition")}
+  ${quoteTable("Mapping")}
+  <div class="two">
+    <section><h2>Notes and follow-ups <span class="muted">Latest follow up ${fmtD(d.DV_Latest_Follow_Up) || "none yet"} · a note sets it to today</span></h2>
+      <div style="display:flex;gap:4px;padding:4px 6px"><textarea id="note-text" data-deal="${d.id}" placeholder="What happened: call, email, client feedback…">${esc(draft)}</textarea><button id="add-note" style="align-self:flex-end">Add note</button></div>
+      ${notes || `<div class="empty">No notes yet.</div>`}
+    </section>
+    <section><h2>Opportunity Status history <span class="muted">each change of Opportunity Status: when, the new status, and who changed it (kept by Zoho)</span></h2>
+      ${mini(`<tr><th>Date</th><th>Status</th><th>By</th></tr>`, histRows, "No changes yet.")}
+    </section>
+  </div>`;
+}
+
+// ---------- one project: the job's row of the Projects and Jobs sheets, on one screen ----------
+const PROJ_STEP_TIP = { Awarded: "Awarded, not yet flown", Acquisition: "Flown: waiting on the ground control, imagery, LiDAR", Production: "With the mapping sub: production, QA/QC",
+  "Ready for Invoicing": "Delivered to the client, ready for invoicing", Completed: "Invoiced and done (a cancelled or abandoned job too: say so in the Status note)" };
+function renderProject() {
+  const p = S.allProjects.find((x) => x.id === S.proj);
+  if (!p) { $("#main").innerHTML = `<div class="empty">Loading the project…</div>`; return; }
+  const P = (f, kind = "", more = "") => inp(PROJ, p.id, f, p[f], kind, "", more);
+  const d = dealOf(p), f = fin(p), st = steps(p), now = today();
+  const ago = (n) => (n === 1 ? "1 day" : n + " days");
+
+  // ---- the status: set by hand, one click (like moving the row to another block of the sheet) ----
+  const statuses = picklist(PROJ, "Project_Status"), cur = p.Project_Status || "";
+  const line = statuses.filter((x) => x !== HOLD), at = line.indexOf(cur);
+  const stepper = !statuses.length ? pill(cur) : `<span class="stepper">${line.map((x, i) => `<button data-pstatus="${esc(x)}" class="${x === cur ? "on" : at >= 0 && i < at ? "done" : ""}" title="${esc(PROJ_STEP_TIP[x] || x)}${x === cur ? " (the status now)" : ": click to set"}">${at >= 0 && i < at ? "✓ " : ""}${esc(x)}</button>`).join("")}</span>`
+    + (statuses.includes(HOLD) ? `<button data-pstatus="${HOLD}" class="holdb${cur === HOLD ? " on" : ""}" title="${cur === HOLD ? "On hold: click a step to take it off hold" : "Put the job on hold"}">${HOLD}</button>` : "");
+  const sched = p.Scheduled_Client_Delivery, done = p.Actual_Client_Delivery, isDone = DONE_PROJ.includes(cur); // Completed (cancelled jobs too): never late
+  const dueNote = done ? (sched && days(sched, done) > 0 ? `<span class="amber">delivered ${fmtD(done)}, ${ago(days(sched, done))} after schedule</span>` : `<span class="muted">delivered ${fmtD(done)}</span>`)
+    : sched && !isDone ? (days(now, sched) < 0 ? `<span class="red">${ago(-days(now, sched))} late</span>` : `<span class="muted">due in ${ago(days(now, sched))}</span>`) : "";
+  const since = days(p.Award_Date, now);
+  const figs = [p.Award_Date ? `Awarded ${fmtD(p.Award_Date)}${since != null && since >= 0 ? " · " + ago(since) + " ago" : ""}` : "", f.cv != null ? money(f.cv) : "", f.cm != null ? `margin ${money(f.cm)} (${pct(f.cmPct)})` : ""].filter(Boolean).join(" · ");
+
+  // ---- the project: who and what (three columns, filled top to bottom) ----
+  const kids = S.allProjects.filter((x) => x.Parent_Project?.id === p.id).sort((a, b) => cmp(a.Name, b.Name));
+  const parent = p.Parent_Project ? S.allProjects.find((x) => x.id === p.Parent_Project.id) : null;
+  const projLink = (x, label) => `<button class="link" data-goproject="${x.id}" title="Open the project">${esc(label || x.Name)}</button>`;
+  const folder = p.Project_Folder ? (/^https?:\/\//i.test(p.Project_Folder) ? p.Project_Folder : "https://" + p.Project_Folder) : "";
+  const project = `
+  <section><h2>Project <span class="muted">${figs}</span><span class="r">${zohoBtn(PROJ, p.id, "Open the project in Zoho: attachments, notes, history")}</span></h2>
+    <div class="pbar"><label>Project Status</label>${stepper}<span class="grow"></span>
+      <label title="Scheduled Client Delivery Date">Scheduled Client Delivery</label>${P("Scheduled_Client_Delivery", "date")}${dueNote}</div>
+    <div class="grid3">
+      ${fld("DVT Project #", calc(`<b>${esc(p.Name || "")}</b>`), "Set by Zoho when the version was awarded")}
+      ${fld("Project Name", inp(PROJ, p.id, "Project_Title", p.Project_Title))}
+      ${fld("Client", p.Client ? `<button class="link" data-gocompany="${p.Client.id}" title="Open the company in Zoho (Accounts)">${esc(p.Client.name)}</button>` : calc(esc(clientOf(p))))}
+      ${fld("Client's PM", p.Client ? lookupPick("contacts", p.Client.id, PROJ, p.id, "Contact_Name", p.Contact_Name, "pick a contact") : calc(esc(p.Contact_Name?.name || "")))}
+      ${fld("DVT PM", userSel(p, PROJ))}
+      ${fld("Proposal", calc(`${d ? `<button class="link" data-goproposal="${d.id}" title="Open the proposal">${esc(d.Proposal_Number || d.Deal_Name || "")}</button>` : esc(p.Proposal?.name || "")} ${p.Version?.name ? `<span class="muted">version ${esc(p.Version.name)}</span>` : ""}`), "The proposal and the version this project was awarded from")}
+      ${fld("City - State", `<span class="cs">${P("City", "", 'placeholder="City"')}${P("State", "", 'placeholder="State" style="width:96px;flex:none"')}</span>`)}
+      ${fld("Acres", P("Acres", "num"))}
+      ${fld("Award Date", P("Award_Date", "date"))}
+      ${fld("Project folder", `<span class="cs">${P("Project_Folder", "", 'placeholder="paste the Drive folder link"')}${folder ? `<a class="mail" href="${esc(folder)}" target="_blank" rel="noopener" title="Open the folder in a new tab">Open</a>` : ""}</span>`)}
+      ${fld("Status note", `<textarea data-m="${PROJ}" data-id="${p.id}" data-f="Status_Comments" placeholder="Where the job stands: awaiting control, sent to the sub, qcing…">${esc(p.Status_Comments || "")}</textarea>`, "The sheet's Status column. Saved when you leave the box (Ctrl or Cmd + Enter)", "tall")}
+      ${fld("Required Services", multi(PROJ, p.id, "Required_Services", p.Required_Services))}
+      ${fld("Deliverables", multi(PROJ, p.id, "Deliverables", p.Deliverables))}
+      ${p.Parent_Project ? fld("Parent Project", calc(`${projLink(p.Parent_Project, parent?.Name || p.Parent_Project.name)} <span class="muted">this is an add-on</span>`), "More work on an existing project: it was awarded from an add-on proposal")
+        : fld("Add-on projects", calc(kids.length ? kids.map((x) => projLink(x)).join(" ") : '<span class="muted">none · more work is a + Add-on proposal on the proposal</span>'))}
+    </div>
+  </section>`;
+
+  // ---- the milestones: two halves, a dot per date (green: in; amber: the next one; dotted: skipped) ----
+  const prevOf = (key) => { const i = st.all.findIndex((m) => m[0] === key); for (let j = i - 1; j >= 0; j--) if (p[st.all[j][0]]) return st.all[j]; return null; };
+  const msRow = ([key, label, sheet, target], i, n) => {
+    const v = p[key], ix = st.all.findIndex((m) => m[0] === key), isNext = !target && st.next?.[0] === key;
+    const dot = target ? "dot tgt" : v ? "dot on" : isNext ? "dot next" : ix >= 0 && ix < st.last ? "dot skip" : "dot";
+    const prev = target ? null : prevOf(key);
+    let note = "";
+    if (target) { // the sub's promised date against its actual delivery (Mapping In)
+      const got = p.Mapping_In;
+      note = !v || (isDone && !got) ? "" : got ? (days(v, got) > 0 ? `<span class="amber">delivered ${ago(days(v, got))} late</span>` : `<span class="muted">delivered on time</span>`)
+        : v < now ? `<span class="red">${ago(days(v, now))} past, not in yet</span>` : `<span class="muted">in ${ago(days(now, v))}</span>`;
+    } else if (v && prev) { const n2 = days(p[prev[0]], v); note = `<span class="${n2 < 0 ? "red" : "muted"}" title="${n2 < 0 ? "Before " + esc(prev[1]) + ": check the dates" : ""}">${n2 >= 0 ? "+" : ""}${n2} d after ${esc(prev[1])}</span>`; }
+    else if (isNext && prev) note = `<span class="amber">next · ${ago(days(p[prev[0]], now))} since ${esc(prev[1])}</span>`;
+    else if (isNext) note = `<span class="amber">next</span>`;
+    const skip = !target && !v && ix >= 0 && ix < st.last; // blank before a later date: skipped, or not needed (NA in the sheet)
+    return `<tr class="${i === 0 ? "first" : ""}${i === n - 1 ? " last" : ""}${isNext ? " nx" : ""}"${skip ? ' title="Blank before a later date: skipped, or not needed on this job"' : ""}><td class="dl"><i class="${dot}"></i></td>
+      <td title="${esc(sheet)} (the Projects sheet)${target ? ": a target date" : ""}">${esc(label)}</td><td>${inp(PROJ, p.id, key, v, "date")}</td><td>${note}</td></tr>`;
+  };
+  const extra = (label, html, title) => `<tr><td></td><td title="${esc(title || label)}">${esc(label)}</td><td colspan="2" class="pk">${html}</td></tr>`;
+  const half = (h, top) => `<div><div class="sub">${esc(h.h)} <span class="muted">${esc(h.note)}</span></div>
+    <table class="mt"><colgroup><col style="width:24px"><col style="width:148px"><col style="width:132px"><col></colgroup>${top}${h.list.map((m, i) => msRow(m, i, h.list.length)).join("")}</table></div>`;
+  const vendorPick = (f2, cur2, ph) => lookupPick("vendors", "", PROJ, p.id, f2, cur2, ph);
+  const doneCount = st.all.filter((m) => p[m[0]]).length;
+  const milestones = `
+  <section><h2>Milestones <span class="muted">${doneCount} of ${st.all.length} dates in${st.next ? " · next: " + esc(st.next[1]) : ""} · type each date as it happens</span></h2>
+    <div class="halves">
+      ${half(MILESTONES[0], extra("Acquisition Vendor", vendorPick("Acquisition_Vendor", p.Acquisition_Vendor, "type a vendor"), "Data Acquisition Vendor")
+        + extra("Platform", sel(PROJ, p.id, "Acquisition_Method", p.Acquisition_Method, picklist(PROJ, "Acquisition_Method")), "Acquisition Method: the letter at the end of the project number")
+        + extra("PID / Targets", sel(PROJ, p.id, "PID_or_Targets", p.PID_or_Targets, picklist(PROJ, "PID_or_Targets")), "The ground control: PID or Targets"))}
+      ${half(MILESTONES[1], extra("Mapping Sub", vendorPick("Mapping_Vendor", p.Mapping_Vendor, "type a vendor"), "Processing Vendor (BPS, ED, DVT…)"))}
+    </div>
+  </section>`;
+
+  // ---- money: billing (the Jobs sheet), costs and margin, and the cycle times ----
+  const billing = `<section><h2>Billing <span class="muted">the Jobs sheet</span></h2><div class="col1">
+      ${fld("Client's PO - Job Number", P("Client_PO_Job_Number"))}
+      ${fld("Awarded Contract Value", inp(PROJ, p.id, "Contract_Value", p.Contract_Value, "money"), "The value of the job: authoritative here, on the project")}
+      ${fld("DVT Invoice #", P("DVT_Invoice_Number", "", 'placeholder="e.g. 1234; 1240"'))}
+      ${fld("Invoice Date", P("Invoice_Date", "date"))}
+      ${fld("Billed Amount", P("Billed_Amount", "money"), "Project Value - Billed Amount: everything invoiced so far (progress billing: add each invoice)")}
+      ${fld("To Be Billed", calc(money(f.toBill), 1, f.toBill < 0 ? "red" : ""), "Awarded Contract Value − Billed Amount")}
+      ${fld("Invoice Paid", `<label class="chk">${P("Invoice_Paid", "bool")} ${p.Invoice_Paid ? "Paid" : '<span class="muted">Unpaid</span>'}</label>`, "Ticking it fills the Payment Date with today. A higher Billed Amount (a new invoice) unticks it; the last Payment Date stays")}
+      ${fld("Payment Date", P("Payment_Date", "date"), "Typing it ticks Invoice Paid")}
+      ${fld("Unpaid", calc(money(f.unpaid), 1, f.unpaid > 0 ? "amber" : ""), "Billed and not yet paid")}
+    </div></section>`;
+  const costs = `<section><h2>Costs and margin <span class="muted">contract value − costs</span></h2><div class="col1">
+      ${fld("Acquisition Cost", P("Acquisition_Cost", "money"), p.Acquisition_Vendor?.name ? "Paid to " + p.Acquisition_Vendor.name : "")}
+      ${fld("Processing Cost", inp(PROJ, p.id, "Mapping_Cost", p.Mapping_Cost, "money"), p.Mapping_Vendor?.name ? "Paid to " + p.Mapping_Vendor.name : "The mapping sub")}
+      ${fld("DVT Mob Costs", P("DVT_Mob_Costs", "money"))}
+      ${fld("Total Cost", calc(money(f.cost), 1), "Acquisition + Processing + DVT Mob Costs (blank until a cost is typed)")}
+      ${fld("Contribution Margin", calc(f.cm == null ? "" : `<b>${money(f.cm)}</b>`, 1, f.cm < 0 ? "red" : ""), "Awarded Contract Value − Total Cost")}
+      ${fld("Margin %", calc(pct(f.cmPct), 1), "Contribution Margin ÷ Awarded Contract Value")}
+    </div></section>`;
+  const cRows = CYCLES.map(([label, a, b, who, sheet]) => {
+    const x = a(p, d), y = b(p, d), n = days(x, y);
+    return `<tr title="${esc(sheet)}${x || y ? `: ${fmtD(d10(x)) || "?"} → ${fmtD(d10(y)) || "?"}` : ""}"><td>${esc(label)}</td><td class="num ${n < 0 ? "red" : ""}">${n == null ? "" : `<b>${n}</b>`}</td><td class="muted">${esc(who)}</td></tr>`;
+  }).join("");
+  const cycles = `<section><h2>Cycle times <span class="muted">days, from the dates</span></h2>
+    <table><tr><th>From → to</th><th class="num" style="width:52px">Days</th><th style="width:118px">Who</th></tr>${cRows}</table></section>`;
+
+  $("#main").innerHTML = `${project}${milestones}<div class="three">${billing}${costs}${cycles}</div>`;
+}
+
+// ---------- the client quotation: printable, save as PDF from the print box; never shows costs ----------
+function renderQuotation() {
+  const d = S.deal;
+  if (!d) return;
+  const accepted = S.versions.filter((v) => v[V.accepted]);
+  // the ticked versions, else the Awarded ones, else the live ones (a Superseded, Declined or Withdrawn version is not offered)
+  const ticked = S.versions.filter((v) => S.award.has(v.id) && canAward(v)), live = S.versions.filter(isLiveVer);
+  const vs = ticked.length ? ticked : accepted.length ? accepted : live.length ? live : S.versions;
+  const pm = (S.contacts[d.Account_Name?.id] || []).find((c) => c.id === d.Contact_Name?.id);
+  const size = (v) => (num(v.Linear_Miles) > 0 ? `${plain(v.Linear_Miles)} mi` : v[V.acres] ? `${Number(v[V.acres]).toLocaleString("en-US")} acres` : ""); // a linear version: its miles
+  $("#main").innerHTML = `<div class="letter">
+    <div class="noprint" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><button class="green" id="print">Print / Save as PDF</button>
+      <span class="muted">${ticked.length ? "The versions ticked for award." : accepted.length ? "The Awarded versions." : live.length && live.length < S.versions.length ? "The live versions (Superseded, Declined and Withdrawn left out): tick Award on the proposal to quote only some." : "Every version: tick Award on the proposal to quote only some."} Costs and margins never appear here.</span></div>
+    <h1>DroneView Technologies</h1><div class="muted">Aerial mapping, LiDAR and survey</div>
+    <h2 style="font-size:15px;margin:18px 0 6px">Quotation ${esc(d.Proposal_Number || "")}</h2>
+    <table class="meta" style="width:auto"><tr><td class="muted">Date</td><td>${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</td></tr>
+      <tr><td class="muted">Client</td><td>${esc(d.Account_Name?.name || "")}</td></tr>
+      <tr><td class="muted">Attention</td><td>${esc(d.Contact_Name?.name || "")}${pm?.Email ? ` · ${esc(pm.Email)}` : ""}</td></tr>
+      <tr><td class="muted">Project</td><td>${esc(d.Deal_Name || "")}${d.City ? `, ${esc(d.City)}` : ""}</td></tr></table>
+    <p>Thank you for the opportunity. We are pleased to quote the following ${vs.length > 1 ? "options; each is priced on its own and may be awarded alone or together" : "scope"}.</p>
+    <table><tr><th style="width:54px">Option</th><th>Scope</th><th>Size</th><th class="num" style="width:110px">Price</th></tr>
+      ${vs.map((v) => `<tr><td>${esc(d.Proposal_Number || "")}${esc(verLabel(v))}</td><td class="wrapc">${esc(v.Name || "")}</td><td>${esc(size(v))}</td><td class="num"><b>${money(v[V.price])}</b></td></tr>`).join("")}
+      ${vs.length > 1 ? `<tr><td colspan="3" class="muted">If every option above is awarded</td><td class="num"><b>${money(sumOf(vs, (v) => num(v[V.price])))}</b></td></tr>` : ""}</table>
+    <p><b>Validity.</b> Prices are valid for 30 days from the date above.</p>
+    <p><b>Terms.</b> Payment is due 30 days from invoice. Schedule is confirmed at award and depends on weather and airspace approval.</p>
+    <p style="margin-top:28px">${esc(d.Owner?.name || "")}<br><span class="muted">DroneView Technologies</span></p>
+  </div>`;
+}
+
+// ---------- saving: every box saves to Zoho when you leave it (Enter too); Esc puts the value back ----------
+function recOf(m, id) {
+  const f = (list) => list.find((x) => x.id === id);
+  if (m === "Deals") return S.deal?.id === id ? S.deal : f(S.deals);
+  if (m === VER) return f(S.versions) || f(S.allVersions);
+  if (m === QUO) return f(S.quotes) || f(S.allQuotes);
+  if (m === PROJ) return f(S.allProjects);
+  if (m === "Accounts") return f(S.accounts);
+  if (m === "Contacts") return f(Object.values(S.contacts).flat());
+  if (m === LOC) return f(S.allLocations);
+  if (m === SEN) return f(S.allSensors);
+  return null;
+}
+const inFlight = new Set(); // saves Zoho has not answered yet: Award waits for them (a cost typed just before Award counts)
+async function saveValue(m, id, f, value, local = value, more = {}) {
+  // one save of one record: `more` adds other fields to the same save. Answers true when Zoho took it
+  const rec = recOf(m, id);
+  const data = { id, [f]: value };
+  // the rules the screen applies in the same save (Zoho's scripts apply them too, as a safety net)
+  if (rec && m === QUO && !rec.Selected && ["", "Quote Requested"].includes(rec.Quote_Status || "")) {
+    if (f === "Cost" && value != null) { data.Quote_Status = "Quote Received"; if (!rec.Quote_Date) data.Quote_Date = today(); } // a quote with a cost has been received
+    if (f === "Quote_Date" && value) data.Quote_Status = "Quote Received"; // the Quote Date Received says so too
+  }
+  if (rec && m === VER) {
+    const st = rec.Status || "Preparing Proposal";
+    if (f === "Proposal_Sent_Date" && value && st === "Preparing Proposal") data.Status = "Submitted"; // a sent proposal is Submitted
+    if (f === "Proposal_Sent_Date" && !value && st === "Submitted") data.Status = "Preparing Proposal"; // not sent after all
+    if (f === "Status" && value === "Submitted" && !rec.Proposal_Sent_Date) data.Proposal_Sent_Date = today();
+    if (f === "Status" && value === "Preparing Proposal" && rec.Proposal_Sent_Date) data.Proposal_Sent_Date = null; // else Zoho's script makes it Submitted again
+  }
+  const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+  const moved = rec && m === "Deals" && (f === "City" || f === "Opportunity_State") && (!same(value, rec[f]) || ("Opportunity_State" in more && !same(more.Opportunity_State, rec.Opportunity_State)));
+  if (moved) Object.assign(data, { LAT: null, LONG: null }); // another site: Zoho fills LAT/LONG again (a picked location sends its own in "more"); a case or spacing fix keeps them
+  if (rec && m === "Deals" && f === "Add_On_Opportunity") Object.assign(data, value ? { Opportunity_Type: "Add On (Existing Project)" } : { Opportunity_Type: "New Opportunity", Parent_Project: null, Addon_Parent_Version: null });
+  if (rec && m === "Deals" && f === "Market_Sector") { // another sector: its sub sectors only (same save)
+    const fits = subSectorsOf(value), had = listOf(rec.Market_Sub_Sector);
+    if (had.some((x) => !fits.includes(x))) data.Market_Sub_Sector = had.filter((x) => fits.includes(x));
+  }
+  if (rec && m === PROJ) { // Invoice Paid and the Payment Date say the same thing: one sets the other, in the same save
+    if (f === "Payment_Date" && value && !rec.Invoice_Paid) data.Invoice_Paid = true;
+    if (f === "Payment_Date" && !value && rec.Invoice_Paid) data.Invoice_Paid = false;
+    if (f === "Invoice_Paid" && value && (!rec.Payment_Date || (rec.Invoice_Date && rec.Payment_Date < rec.Invoice_Date))) data.Payment_Date = today(); // none yet, or the last one was before the newest invoice
+    if (f === "Billed_Amount" && rec.Invoice_Paid && num(rec.Billed_Amount) != null && num(value) > num(rec.Billed_Amount)) data.Invoice_Paid = false; // a new invoice is not paid yet; the Payment Date stays (the last payment)
+    if (f === "Invoice_Paid" && !value && rec.Payment_Date === today()) data.Payment_Date = null; // a tick undone the same day takes its date back; an earlier payment's date stays
+  }
+  Object.assign(data, more);
+  const before = rec ? Object.fromEntries(Object.keys(data).map((k) => [k, rec[k]])) : null;
+  if (rec) Object.assign(rec, data, { [f]: local });
+  const mine = { m, id, data: { ...data, [f]: local }, at: Date.now() };
+  if (moved && !("LAT" in more)) { // Zoho's script fills them: show its answer, not the blanks nor an earlier pick's values
+    delete mine.data.LAT; delete mine.data.LONG; S.llTries = 0;
+    for (const r of recent) if (r.m === m && r.id === id) { delete r.data.LAT; delete r.data.LONG; }
+  }
+  recent.push(mine);
+  setTimeout(paint, 0); // the result shows at once (margin, totals, cycle times), once the cursor is in the next box; Zoho saves behind it
+  say("Saving…");
+  // a quote whose version is still linking a quote add or delete waits for it: Zoho's version script copies the version's
+  // row back onto the quote, so an edit saved in between would be undone (shown at once all the same)
+  const qv = m === QUO ? rec?.Version?.id : null;
+  if (qv && rowsBusy(qv)) { say("Linking the quote in Zoho… this change is saved after it"); await rowQueue[qv].last; mine.at = Date.now(); }
+  const call = ZOHO.CRM.API.updateRecord({ Entity: m, APIData: toZoho(m, data), Trigger: ["workflow"] }).catch((e) => e);
+  inFlight.add(call);
+  const r = await call;
+  inFlight.delete(call);
+  if (!ok(r)) { // refused: the old values go back, also on a copy a refresh has put on screen meanwhile
+    const i = recent.indexOf(mine); if (i >= 0) recent.splice(i, 1);
+    if (rec) Object.assign(rec, before);
+    const cur = recOf(m, id); if (cur && before && cur !== rec) Object.assign(cur, before);
+    paint(); zohoSaid(r); return false;
+  }
+  const box = document.querySelector(`[data-m="${m}"][data-id="${id}"][data-f="${f}"]`);
+  if (box) { box.classList.add("flash"); setTimeout(() => box.classList.remove("flash"), 700); }
+  say("Saved · " + time());
+  saveCacheSoon();
+  if (m === VER || (m === QUO && ["Cost", "Selected"].includes(f)) || f === "Stage" || moved) refreshSoon(moved ? 4000 : 2500); // City, State: LAT/LONG from Zoho (its map lookup can take a few seconds)
+  // the first Proposal Sent Date makes the opportunity Open: a separate save on the proposal, shown at once
+  const deal = m === VER && data.Status === "Submitted" ? recOf("Deals", rec?.Proposal?.id) : null;
+  if (deal && deal.Stage === "Preparing Proposal") await saveValue("Deals", deal.id, "Stage", "Open");
+  return true;
+}
+function save(el) {
+  const { m, id, f, k } = el.dataset;
+  let value = el.value;
+  if (k === "bool") return saveValue(m, id, f, el.checked);
+  if (k === "lookup") { const o = el.selectedOptions[0]; return saveValue(m, id, f, value || null, value ? { id: value, name: o.textContent } : null); }
+  if (k === "user") { el.dataset.was = value; return saveValue(m, id, f, { id: value }, { id: value, name: el.selectedOptions[0]?.textContent || "" }); } // the Deal's Owner
+  if (k === "num" || k === "int") value = value === "" ? null : Number(String(value).replace(/[$,\s]/g, ""));
+  if ((k === "num" || k === "int") && value !== null && Number.isNaN(value)) { const typed = el.value; el.value = el.dataset.was ?? ""; return say(`"${typed}" is not a number`, true); }
+  if (k === "int" && value !== null) value = Math.round(value);
+  el.dataset.was = el.value;
+  return saveValue(m, id, f, value === "" ? null : value);
+}
+async function insert(entity, data, label) {
+  say(`Adding ${label}…`);
+  const r = await ZOHO.CRM.API.insertRecord({ Entity: entity, APIData: toZoho(entity, data), Trigger: ["workflow"] }).catch((e) => e);
+  if (!ok(r)) { zohoSaid(r); return null; }
+  say(`Added ${label} · ` + time());
+  return r.data[0].details.id;
+}
+async function acceptVersions(ids) {
+  // Award: one save on the proposal: the ticked versions' scope rows become Awarded and the status DVT Won. Zoho's proposal
+  // script then sets the versions, makes the other open ones Declined, sets Final Proposal Value (the Awarded versions'
+  // value) and creates one project per Awarded version (with its Proposal Version, vendors and costs)
+  const dealId = S.deal.id;
+  if (inFlight.size) { say("Saving the last change first…"); await Promise.allSettled([...inFlight]); }
+  say("Awarding… the projects are being created");
+  const deal = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: dealId }).catch((e) => e))[0];
+  if (!deal?.id) return say("Could not read the proposal from Zoho: nothing was awarded. Try again", true);
+  const scope = deal.Proposal_Services_Scope || [];
+  const linked = new Set(scope.map((r) => r.P_Version?.id));
+  if (ids.some((id) => !linked.has(id))) { say("A version is not on the proposal's scope table yet: wait a few seconds and try again", true); return refreshSoon(500); }
+  const data = { id: dealId, Stage: "DVT Won", Proposal_Services_Scope: scope.map((r) => ({ id: r.id, ...(ids.includes(r.P_Version?.id) ? { Version_Status: "Awarded" } : {}) })) };
+  const r = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: data, Trigger: ["workflow"] }).catch((e) => e);
+  if (!ok(r)) return zohoSaid(r);
+  // shown at once: the ticked versions Awarded, the other open ones Declined (as Zoho's script does). On this proposal's
+  // records only, also when another proposal has been opened meanwhile
+  const open = S.deal?.id === dealId;
+  for (const v of open ? S.versions : S.allVersions.filter((x) => x.Proposal?.id === dealId)) {
+    const st = ids.includes(v.id) ? "Awarded" : isOpenVer(v) ? "Declined" : null;
+    if (!st) continue;
+    Object.assign(v, { Status: st, Accepted: st === "Awarded" });
+    recent.push({ m: VER, id: v.id, data: { Status: st, Accepted: st === "Awarded" }, at: Date.now() });
+  }
+  const dl = recOf("Deals", dealId);
+  if (dl) dl.Stage = "DVT Won";
+  if (open) { S.award = new Set(); S.sure = null; }
+  paint();
+  const want = ids.length;
+  for (let s = 1; s <= 30; s++) { // look for the new project(s) every second instead of a fixed wait
+    await wait(1000);
+    say(`Awarding… ${s}s`);
+    const pj = await related(PROJ, dealId).catch(() => []);
+    if (pj.length >= want) break;
+  }
+  if (S.deal?.id === dealId) await fetchDeal(dealId); // another proposal opened meanwhile: its load is left alone
+  refreshLists(true);
+}
+// the quotes DroneView would use: several acquisition quotes may be selected (their costs are added), one mapping quote
+// per version. Ticking sets the quote's Status Selected, unticking Alternate. Shown at once; then the screen saves the
+// whole choice itself, one step at a time, and the last click wins (two Zoho scripts started by two quick clicks used to
+// untick each other and leave none)
+const selState = {};
+function setSelected(q, on, chosenStatus) {
+  const same = S.quotes.filter((x) => x.Version?.id === q.Version?.id && x.Quote_Type === q.Quote_Type);
+  const st = (selState[q.Version?.id + "|" + q.Quote_Type] ||= { touched: new Set() });
+  st.quotes = same; // the save works from this version's quotes, even if another proposal is open by the time it runs
+  for (const x of same) {
+    const was = !!x.Selected, now = x.id === q.id ? on : q.Quote_Type === "Mapping" && on ? false : was;
+    const status = x.id === q.id && chosenStatus ? chosenStatus : now === was ? x.Quote_Status : now ? "Selected" : "Alternate";
+    if (now === was && status === x.Quote_Status) continue;
+    x.Selected = now; x.Quote_Status = status; st.touched.add(x.id);
+    recent.push({ m: QUO, id: x.id, data: { Selected: now, Quote_Status: status }, at: Date.now() });
+  }
+  paint(); // shown at once; saved a moment later
+  clearTimeout(st.t);
+  st.t = setTimeout(() => saveSelection(q.Version?.id, q.Quote_Type), 400);
+}
+async function saveSelection(verId, type) {
+  const st = selState[verId + "|" + type];
+  if (st.running) { st.again = true; return; }
+  st.running = true;
+  try {
+    // a quote add or delete still linking on this version goes first: its script adds or drops a row of the same table
+    if (rowsBusy(verId)) { say("Linking the quote in Zoho… the selection is saved after it"); await rowQueue[verId].last; }
+    const list = st.quotes || [];
+    const chosen = list.filter((x) => x.Selected);
+    const touched = list.filter((x) => st.touched.has(x.id));
+    st.touched = new Set();
+    say("Saving…");
+    // not saved (or not all of it): the ticks go back to what Zoho has (the recent-save protection would keep them)
+    const undo = (show) => {
+      const ids = new Set(touched.map((x) => x.id));
+      for (let i = recent.length - 1; i >= 0; i--) if (recent[i].m === QUO && ids.has(recent[i].id) && "Selected" in recent[i].data) recent.splice(i, 1);
+      show();
+      refreshSoon(0);
+    };
+    // one save on the version's quote table (every row sent, so none is dropped); Zoho's script then updates the
+    // Vendor Quotes and adds the selected costs up on the version
+    const ver = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: verId }).catch((e) => e))[0];
+    if (!ver?.id) return undo(() => say("Could not read the version from Zoho: the selection was not saved. Tick it again", true)); // never an empty table: it would remove every row
+    const map = type === "Mapping";
+    const sf = map ? "Mapping_Quotes" : "Acquisition_Vendor_Quotes", flag = map ? "Is_Selected_Mapping_Vendor" : "Is_Selected_Vendor", lk = map ? "Map_Quote_ID" : "Acq_Quote_ID";
+    const table = (ver[sf] || []).map((row) => ({ id: row.id, [flag]: chosen.some((c) => row[lk]?.id === c.id || row.id === c.Subform_Row_ID) }));
+    const r = await ZOHO.CRM.API.updateRecord({ Entity: VER, APIData: { id: verId, [sf]: table }, Trigger: ["workflow"] }).catch((e) => e);
+    if (!ok(r)) return undo(() => zohoSaid(r));
+    // and the quotes' own Selected and Status, saved with it: without Zoho's quote script (the version's script above
+    // already runs, and a second script copying the quote back to the table could race it)
+    for (const x of touched) {
+      const u = await ZOHO.CRM.API.updateRecord({ Entity: QUO, APIData: { id: x.id, Is_Selected_Vendor: !!x.Selected, Quote_Status: x.Quote_Status || null }, Trigger: [] }).catch((e) => e);
+      if (!ok(u)) return undo(() => zohoSaid(u));
+    }
+    say("Saved · " + time());
+    saveCacheSoon();
+    refreshSoon(3000);
+  } finally {
+    st.running = false;
+    if (st.again) { st.again = false; saveSelection(verId, type); }
+  }
+}
+function statusChosen(el) {
+  // a quote's Status: Selected ticks the quote (the same as its tick box); another status on a selected quote unticks it
+  const q = S.quotes.find((x) => x.id === el.dataset.id), to = el.value;
+  el.dataset.was = to;
+  if (!q || (to === "Selected") === !!q.Selected) return save(el);
+  if (S.deal?.Stage === "DVT Won") { say("Won: the selection is locked (it was copied to the project)", true); return paint(); }
+  return setSelected(q, to === "Selected", to);
+}
+// Opportunity Status: Client Lost, Client Won/DVT Lost, Abandoned or Cancelled while versions are still open asks first,
+// in the Opportunity header: the open versions become Declined (Withdrawn for Abandoned / Cancelled), then the status
+function stageChosen(el) {
+  const to = el.value, open = S.deal?.id === el.dataset.id ? S.versions.filter(isOpenVer) : [];
+  el.dataset.was = to;
+  if (to === S.deal?.Stage) { S.stageAsk = null; return paint(); }
+  if (!LOST.includes(to) || !open.length) { S.stageAsk = null; return saveValue("Deals", el.dataset.id, "Stage", to); }
+  S.stageAsk = { to, ids: open.map((v) => v.id), as: WITHDRAW_ON.includes(to) ? "Withdrawn" : "Declined" };
+  say(`${to}: mark the open versions ${S.stageAsk.as} and save, or Cancel`);
+  paint();
+}
+async function stageGo() {
+  const a = S.stageAsk, dealId = S.deal?.id;
+  if (!a || a.saving) return;
+  a.saving = true; paint();
+  for (const vid of a.ids) if (!(await saveValue(VER, vid, "Status", a.as))) { a.saving = false; return paint(); } // Zoho refused one: the status is not changed
+  S.stageAsk = null;
+  await saveValue("Deals", dealId, "Stage", a.to);
+}
+async function deleteVersion(id) {
+  const v = S.versions.find((x) => x.id === id);
+  if (!v || v[V.accepted]) return say("An awarded version can't be deleted", true);
+  if ((v.Status || "Preparing Proposal") !== "Preparing Proposal" || v.Proposal_Sent_Date) return say("A sent version is kept with its vendor prices", true);
+  const dealId = S.deal.id; // this proposal, even if another is opened while Zoho answers
+  if (rowsBusy(id)) { say("Linking the quote in Zoho… the version is deleted after it"); await rowQueue[id].last; } // a quote add or delete on it finishes first
+  say("Deleting…");
+  const deal = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: dealId }).catch((e) => e))[0];
+  if (!deal?.id) return say("Could not read the proposal from Zoho: the version was not deleted", true); // never as if it had no scope rows
+  const scope = deal.Proposal_Services_Scope || [];
+  if (scope.some((r) => r.P_Version?.id === id)) { // the proposal's scope row for this version goes first, without the scripts
+    const d = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: { id: dealId, Proposal_Services_Scope: scope.map((r) => (r.P_Version?.id === id ? { id: r.id, _delete: null } : { id: r.id })) }, Trigger: [] }).catch((e) => e);
+    if (!ok(d)) return zohoSaid(d);
+  }
+  // its quotes go with it: the ones on screen and any added while it waited (S.allQuotes has them, whichever proposal is open)
+  const qs = [...new Map([...S.quotes, ...S.allQuotes].filter((x) => x.Version?.id === id).map((x) => [x.id, x])).values()];
+  for (const q of qs) {
+    const r = await ZOHO.CRM.API.deleteRecord({ Entity: QUO, RecordID: q.id }).catch((e) => e);
+    if (!ok(r)) return zohoSaid(r);
+  }
+  const r = await ZOHO.CRM.API.deleteRecord({ Entity: VER, RecordID: id }).catch((e) => e);
+  if (!ok(r)) return zohoSaid(r);
+  gone.set(id, Date.now()); qs.forEach((x) => gone.set(x.id, Date.now()));
+  S.versions = S.versions.filter((x) => x.id !== id); S.allVersions = S.allVersions.filter((x) => x.id !== id);
+  S.quotes = S.quotes.filter((x) => x.Version?.id !== id); S.allQuotes = S.allQuotes.filter((x) => x.Version?.id !== id);
+  if (S.deal?.id === dealId) { S.award.delete(id); S.sure = null; pickDefault(); }
+  paint(); saveCacheSoon();
+  say("Deleted version " + fullVer(v) + " · " + time());
+}
+// ---------- one row change at a time on a version's quote tables ----------
+// Adding a quote (Zoho's script turns it into a new row of the version's Acquisition or Mapping table) or deleting one
+// changes the version's row list, and two scripts rewriting the same list at once can drop a row. So each add or delete
+// waits until Zoho's scripts have finished with the one before it on that version (looked for once a second, ~12 s at
+// most), then one second more. The ones clicked meanwhile wait their turn here, never lost. The selection save and an
+// edit of a quote on that version wait for it too (saveSelection, saveValue): the selection save rewrites the whole row
+// list, and Zoho's version script copies the row back onto the quote, so either one saved in between would undo or drop
+// something. Edits of quotes on other versions save at once
+const rowQueue = {}; // version id -> { last: the last add or delete queued (a promise), n: how many are waiting or running }
+const rowsBusy = (verId) => (rowQueue[verId]?.n || 0) > 0;
+function oneRowChange(verId, job) {
+  const q = (rowQueue[verId] ||= { last: Promise.resolve(), n: 0 });
+  q.n++;
+  const run = q.last.then(job).finally(() => { q.n--; });
+  q.last = run.catch(() => {});
+  return run;
+}
+const quoteTableOf = (type) => (type === "Mapping" ? { sf: "Mapping_Quotes", lk: "Map_Quote_ID" } : { sf: "Acquisition_Vendor_Quotes", lk: "Acq_Quote_ID" });
+// Zoho's scripts are done with a quote's row when done(the version's rows) says so: looked for once a second, 12 s at
+// most, then one second more. Answers whether they finished in time
+async function rowsSettled(verId, sf, done, label) {
+  let fin = false;
+  for (let s = 1; s <= 12 && !fin; s++) {
+    await wait(1000);
+    say(`${label} ${s}s`);
+    const ver = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: verId }).catch(() => null))[0];
+    fin = !!ver && (await done(ver[sf] || []));
+  }
+  await wait(1000);
+  return fin;
+}
+const delWait = new Set(); // quotes clicked Delete? that wait their turn
+function deleteQuote(id) {
+  const q = S.quotes.find((x) => x.id === id);
+  if (!q || delWait.has(id)) return;
+  delWait.add(id); S.sure = null; paint();
+  const job = async () => { try { await deleteQuoteNow(q); } finally { delWait.delete(id); paint(); } };
+  if (!q.Version?.id) return void job();
+  if (rowsBusy(q.Version.id)) say("Linking the quote in Zoho… the delete waits its turn");
+  oneRowChange(q.Version.id, job); // not awaited: the other buttons stay free meanwhile
+}
+async function deleteQuoteNow(q) {
+  const id = q.id, verId = q.Version?.id, { sf, lk } = quoteTableOf(q.Quote_Type);
+  const mine = (row) => row[lk]?.id === id || (q.Subform_Row_ID && row.id === q.Subform_Row_ID);
+  say("Deleting…");
+  if (verId) {
+    const ver = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: verId }).catch((e) => e))[0];
+    if (!ver?.id) return say("Could not read the version from Zoho: the quote was not deleted", true); // else its row would stay and bring it back
+    const table = ver[sf] || [];
+    if (table.some(mine)) { // with the script: it rolls the costs up again without this quote
+      const u = await ZOHO.CRM.API.updateRecord({ Entity: VER, APIData: { id: verId, [sf]: table.map((row) => (mine(row) ? { id: row.id, _delete: null } : { id: row.id })) }, Trigger: ["workflow"] }).catch((e) => e);
+      if (!ok(u)) return zohoSaid(u);
+    }
+  }
+  const r = await ZOHO.CRM.API.deleteRecord({ Entity: QUO, RecordID: id }).catch((e) => e);
+  if (!ok(r)) return zohoSaid(r);
+  gone.set(id, Date.now());
+  S.quotes = S.quotes.filter((x) => x.id !== id); S.allQuotes = S.allQuotes.filter((x) => x.id !== id);
+  paint(); saveCacheSoon();
+  if (verId) await rowsSettled(verId, sf, (rs) => !rs.some(mine), "Deleting the quote in Zoho…"); // its row is gone
+  if (q.Selected) refreshSoon(500);
+  say("Deleted the quote · " + time());
+}
+// a new version. + Version copies the latest version's fields (never its quotes); Duplicate copies the version it is on,
+// with its quotes. Status, dates and sent date always start fresh: Preparing Proposal, requested today (or the proposal's
+// later request date), due two days after that, not sent
+const COPY_VER = ["Name", "Price", "Mapping_Acres", "Flight_Acres", "Linear_Miles", "Linear_Width_ft", "Proposal_Deliverables", "Acquisition_Platform", "Sensor_Technology",
+  "Project_Type", "Sensor_Type", "Project_Deliverables", "PID_or_Targets"]; // Name = the Title, Price = the Value (see FMAP)
+const filled = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+function newVersionData(d, src) {
+  const start = [d10(d.Proposal_Request_Date), today()].filter(Boolean).sort().pop();
+  const data = { _RecordName: "New version", Proposal: d.id, Status: "Preparing Proposal", Date_of_Proposal: start, Due_Date: addDays(start, 2) };
+  for (const k of src ? COPY_VER : []) if (filled(src[k])) data[k] = Array.isArray(src[k]) ? [...src[k]] : src[k];
+  if (!data.Name) data.Name = d.Deal_Name || "New version"; // the first version: the Opportunity Name
+  return data;
+}
+async function addVersion(dealId = S.deal?.id) {
+  const d = recOf("Deals", dealId);
+  if (!d) return null;
+  const vs = S.deal?.id === dealId ? S.versions : S.allVersions.filter((v) => v.Proposal?.id === dealId).sort(byVer);
+  const data = newVersionData(d, vs[vs.length - 1]);
+  const no = Math.max(0, ...vs.map((v) => Number(v[V.no]) || 0)) + 1; // shown at once: Zoho's script renames it ProposalID.n and adds it to the proposal's scope table
+  const id = await insert(VER, data, "version");
+  if (!id) return null;
+  const rec = { ...data, id, [V.no]: no, Accepted: false, Proposal: { id: d.id, name: d.Deal_Name } };
+  delete rec._RecordName;
+  added.push({ m: VER, rec, at: Date.now() });
+  S.allVersions.push(rec);
+  if (S.deal?.id === dealId) { S.versions.push(rec); S.picked = id; paint(); }
+  return rec;
+}
+async function duplicateVersion(srcId) {
+  // a revision WITH its quotes: 1) one new version with the source's fields and its two quote tables (read fresh);
+  // 2) Zoho's version script makes a Vendor Quote for each row (looked for every second, 25 s at most); 3) each new quote
+  // gets its source quote's dates, status, GSD, LiDAR density, flight acres and sensor; 4) a Submitted source is Superseded
+  const d = S.deal, dealId = d?.id, from = S.versions.find((v) => v.id === srcId);
+  if (!from) return;
+  if (inFlight.size) await Promise.allSettled([...inFlight]); // a cost typed a moment ago is copied too
+  if (rowsBusy(srcId)) { say("Linking the quote in Zoho… the duplicate starts after it"); await rowQueue[srcId].last; } // its quotes as Zoho has them
+  say(`Duplicating ${verLabel(from)}…`);
+  const raw = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: srcId }).catch((e) => e))[0];
+  if (!raw?.id) return say(`Could not read version ${fullVer(from)} from Zoho: it was not duplicated`, true); // an error answer is not a version
+  const src = normalize(VER, raw);
+  const all = ((await rel("Deals", dealId, QUO)) || []).map((q) => normalize(QUO, q)); // the proposal's quotes, "Removed from Version" ones too
+  const quoteOf = (row, lk) => all.find((q) => q.id === row[lk]?.id);
+  const keep = (lk) => (row) => quoteOf(row, lk)?.Sync_Status !== "Removed from Version";
+  const acqSrc = (src.Acquisition_Vendor_Quotes || []).filter(keep("Acq_Quote_ID")), mapSrc = (src.Mapping_Quotes || []).filter(keep("Map_Quote_ID"));
+  const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x != null && x !== ""));
+  const data = newVersionData(d, src);
+  // cost and Selected from the quote itself (a cost typed a moment ago reaches the version's row a few seconds later)
+  const qv = (r, lk, rowVal, qk) => { const q = quoteOf(r, lk); return q && q[qk] !== undefined ? q[qk] : rowVal; };
+  data.Acquisition_Vendor_Quotes = acqSrc.map((r) => clean({ Acquisition_Vendor: r.Acquisition_Vendor?.id, Vendor_Cost: qv(r, "Acq_Quote_ID", r.Vendor_Cost, "Cost"), Is_Selected_Vendor: !!qv(r, "Acq_Quote_ID", r.Is_Selected_Vendor, "Selected"),
+    Vendor_Frame_Count: r.Vendor_Frame_Count, Acquisition_Sensor_Name: r.Acquisition_Sensor_Name?.id, Comments: r.Comments })); // no Acq_Quote_ID: Zoho makes new quotes
+  data.Mapping_Quotes = mapSrc.map((r) => clean({ Mapping_Vendor_Name: r.Mapping_Vendor_Name?.id, Mapping_Vendor_Cost: qv(r, "Map_Quote_ID", r.Mapping_Vendor_Cost, "Cost"), Is_Selected_Mapping_Vendor: !!qv(r, "Map_Quote_ID", r.Is_Selected_Mapping_Vendor, "Selected"),
+    Est_Project_Days: r.Est_Project_Days, Comments: r.Comments }));
+  const newId = await insert(VER, data, "version");
+  if (!newId) return;
+  const no = Math.max(0, ...S.versions.map((v) => Number(v[V.no]) || 0)) + 1;
+  const rec = { ...data, id: newId, [V.no]: no, Accepted: false, Proposal: { id: dealId, name: d.Deal_Name } };
+  ["_RecordName", "Acquisition_Vendor_Quotes", "Mapping_Quotes"].forEach((k) => delete rec[k]);
+  added.push({ m: VER, rec, at: Date.now() });
+  S.allVersions.push(rec);
+  if (S.deal?.id === dealId) { S.versions.push(rec); S.picked = newId; paint(); }
+  const want = acqSrc.length + mapSrc.length;
+  let made = null;
+  for (let s = 1; s <= 25 && want; s++) {
+    await wait(1000);
+    say(`Duplicating ${verLabel(from)}… Zoho is making the quotes (${s}s)`);
+    const r = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: newId }).catch(() => null))[0];
+    const a = r?.Acquisition_Vendor_Quotes || [], m = r?.Mapping_Quotes || [];
+    if (a.length + m.length >= want && a.every((x) => x.Acq_Quote_ID?.id) && m.every((x) => x.Map_Quote_ID?.id)) { made = r; break; }
+  }
+  if (made) { // each new quote matched to its source quote: same type and row position, the same vendor (else the same vendor and cost)
+    const pairs = [];
+    const match = (news, olds, lk, vk, ck) => {
+      const used = new Set();
+      news.forEach((n, i) => {
+        let j = olds[i] && !used.has(i) && olds[i][vk]?.id === n[vk]?.id ? i : -1;
+        if (j < 0) j = olds.findIndex((o, k) => !used.has(k) && o[vk]?.id === n[vk]?.id && num(o[ck]) === num(n[ck]));
+        if (j < 0) return;
+        used.add(j);
+        const q = quoteOf(olds[j], lk);
+        if (q && n[lk]?.id) pairs.push([q, n[lk].id]);
+      });
+    };
+    match(made.Acquisition_Vendor_Quotes || [], acqSrc, "Acq_Quote_ID", "Acquisition_Vendor", "Vendor_Cost");
+    match(made.Mapping_Quotes || [], mapSrc, "Map_Quote_ID", "Mapping_Vendor_Name", "Mapping_Vendor_Cost");
+    for (const [q, to] of pairs) {
+      const f = Object.fromEntries(["Quote_Date", "Quote_Status", "Quote_Expiry_Date", "GSD_cm", "LiDAR_PPSM", "Flight_Acres", "Sensor_Technology", "Is_Likely_Vendor"].filter((k) => filled(q[k])).map((k) => [k, q[k]]));
+      const [k0, ...rest] = Object.keys(f);
+      if (k0) await saveValue(QUO, to, k0, f[k0], f[k0], Object.fromEntries(rest.map((k) => [k, f[k]])));
+    }
+  }
+  if (src.Status === "Submitted") await saveValue(VER, srcId, "Status", "Superseded"); // the revision replaces the version the client has
+  if (S.deal?.id === dealId) { // the saves above asked for a refresh: this one does it
+    clearTimeout(refreshTimer);
+    S.picked = newId;
+    await fetchDeal(dealId, false);
+    if (S.deal?.id === dealId) { S.picked = newId; paint(); }
+  } else await refreshLists(true); // another proposal opened meanwhile: only the lists are brought up to date
+  const lbl = (v) => (S.deal?.id === dealId ? verLabel(v) : fullVer(v, d)); // said on another proposal: the full version ID
+  const got = S.allVersions.find((v) => v.id === newId), to = lbl(got?.[V.no] ? got : rec); // not numbered by Zoho yet: the number shown at once
+  if (want && !made) { say(`Duplicated ${lbl(from)} as ${to}, but Zoho has not finished making its ${want} quotes: they appear in a moment (without the dates and statuses)`, true); refreshSoon(5000); }
+  else say(`Duplicated ${lbl(from)} as ${to} with ${want} ${want === 1 ? "quote" : "quotes"} · ${time()}`);
+}
+// a new proposal (or add-on): open it, then make version .1 (Title = the Opportunity Name, defaults as + Version) once
+// Zoho's script has given the proposal its Proposal ID: looked for every second, ~10 s at most; after that the version is
+// made anyway and the scripts number it on the next save. Once per new proposal
+const firstMade = new Set();
+async function openNew(id, focusName) {
+  await openDeal(id);
+  if (focusName && S.deal?.id === id) document.querySelector(`[data-m="Deals"][data-id="${id}"][data-f="Deal_Name"]`)?.select();
+  if (firstMade.has(id)) return;
+  firstMade.add(id);
+  for (let s = 0; s < 10 && !recOf("Deals", id)?.Proposal_Number; s++) {
+    await wait(1000);
+    const r = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: id }).catch(() => null))[0];
+    const d = recOf("Deals", id);
+    if (r?.Proposal_ID && d) { d.Proposal_ID = d.Proposal_Number = r.Proposal_ID; paint(); }
+  }
+  if (S.allVersions.some((v) => v.Proposal?.id === id) || (S.deal?.id === id && S.versions.length)) return; // it has a version already
+  if (await addVersion(id)) refreshSoon(3000); // its number (ProposalID.1) comes from Zoho's script
+}
+
+// ---------- the multi-select box, for every multi-select field: one box of ticks, position: fixed under its cell (above
+// it near the bottom of the screen) so no table or section clips it. The choice is saved once, when the box closes:
+// a click outside or Enter saves, Esc puts the values back ----------
+const MS = { open: false };
+const msKey = () => `[data-ms][data-m="${MS.m}"][data-id="${MS.id}"][data-f="${MS.f}"]`;
+const msOptions = (m, id, f) => (m === "Deals" && f === "Market_Sub_Sector" ? subSectorsOf(recOf(m, id)?.Market_Sector) : picklist(m, f)); // sub sectors: the chosen sector's
+function msOpen(btn) {
+  const { m, id, f } = btn.dataset, was = listOf(recOf(m, id)?.[f]), list = msOptions(m, id, f);
+  const opts = list.concat(was.filter((x) => !list.includes(x))); // a value no longer offered still shows, to untick it
+  let box = $("#mspop");
+  if (!box) { box = document.createElement("div"); box.id = "mspop"; box.className = "mspop"; document.body.appendChild(box); }
+  if (!box.dataset.sen) { box.dataset.sen = 1; box.addEventListener("click", (e) => { const b = e.target.closest("[data-sensor]"); if (b) pickSensor(b.dataset.sensor); }); }
+  let top = "";
+  if (m === QUO && f === "Sensor_Technology") { // an acquisition quote: the vendor's own sensors first, one click fills both
+    const q = recOf(m, id), own = S.allSensors.filter((x) => x.Company?.id === q?.Vendor?.id), cur = q?.Acquisition_Sensor?.id || "";
+    top = `<div class="mshead">${esc(q?.Vendor?.name || "The vendor")}'s sensors</div>`
+      + (own.length ? own.map((x) => `<button type="button" class="sen${x.id === cur ? " on" : ""}" data-sensor="${x.id}" title="${esc([...listOf(x.Sensor_Technology), ...listOf(x.Acquisition_Platform)].join(", "))}">${x.id === cur ? "✓ " : ""}${esc(shortSensor(x.Name))}</button>`).join("")
+        + (cur ? `<button type="button" class="sen" data-sensor="">No specific sensor</button>` : "")
+        : `<div class="empty">No sensors on file: an administrator adds them on the vendor's Company page (Sensors)</div>`)
+      + `<div class="mshead">Sensor Technology</div>`;
+  }
+  box.innerHTML = top + (opts.length ? opts.map((o) => `<label><input type="checkbox" value="${esc(o)}" ${was.includes(o) ? "checked" : ""}> ${esc(o)}</label>`).join("") : `<div class="empty">Zoho's list for this field is empty</div>`);
+  Object.assign(MS, { open: true, m, id, f, was, anchor: btn });
+  box.style.display = "block";
+  msPlace();
+  box.querySelector("button.sen, input")?.focus();
+}
+// a vendor's sensor picked on a quote: the quote's Sensor and its Sensor Technology in one save (blank: no specific sensor)
+function pickSensor(sid) {
+  const { m, id } = MS, x = S.allSensors.find((y) => y.id === sid);
+  MS.open = false; $("#mspop").style.display = "none"; document.querySelector(msKey())?.focus();
+  saveValue(m, id, "Acquisition_Sensor", x ? { id: x.id } : null, x ? { id: x.id, name: x.Name } : null, x ? { Sensor_Technology: listOf(x.Sensor_Technology) } : {});
+}
+function msPlace() {
+  const box = $("#mspop");
+  if (!MS.open || !box) return;
+  const a = MS.anchor?.isConnected ? MS.anchor : (MS.anchor = document.querySelector(msKey())); // the cell, also after a redraw
+  if (!a) return;
+  const r = a.getBoundingClientRect();
+  box.style.minWidth = Math.max(r.width, 160) + "px";
+  const h = box.offsetHeight, w = box.offsetWidth;
+  const up = r.bottom + h > innerHeight - 4 && r.top - h >= 4;
+  box.style.top = (up ? r.top - h : r.bottom) + "px";
+  box.style.left = Math.max(4, Math.min(r.left, innerWidth - w - 4)) + "px";
+}
+function msClose(keep, refocus) {
+  const box = $("#mspop");
+  if (!MS.open || !box) return;
+  MS.open = false; box.style.display = "none";
+  const vals = [...box.querySelectorAll("input:checked")].map((x) => x.value), { m, id, f, was } = MS;
+  if (refocus) document.querySelector(msKey())?.focus();
+  if (keep && (vals.length !== was.length || vals.some((x) => !was.includes(x)))) saveValue(m, id, f, vals);
+}
+function msKeys(e) {
+  const ticks = [...$("#mspop").querySelectorAll("button.sen, input")], i = ticks.indexOf(e.target);
+  if (e.key === "Enter") { e.preventDefault(); return e.target.matches("button.sen") ? pickSensor(e.target.dataset.sensor) : msClose(true, true); }
+  if (e.key === "Escape") { e.preventDefault(); return msClose(false, true); }
+  const step = e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey) ? 1 : e.key === "ArrowUp" || e.key === "Tab" ? -1 : 0;
+  if (step && ticks.length) { e.preventDefault(); ticks[(i + step + ticks.length) % ticks.length].focus(); }
+}
+
+// type-to-search lists
+async function showMatches(input) {
+  const box = input.parentElement.querySelector(".opts");
+  const q = input.value.trim().toLowerCase();
+  const showAll = input.value === (input.dataset.was ?? "");
+  let list;
+  if (input.dataset.pick === "contacts") {
+    box.innerHTML = `<div class="empty">Loading…</div>`; box.style.display = "block";
+    list = (await contactsOf(input.dataset.acc)).map((c) => ({ id: c.id, name: cname(c), p: c.DV_Primary ? 0 : 1, note: [c.DV_Primary ? "Primary" : "", c.Title].filter(Boolean).join(" · ") }))
+      .sort((a, b) => a.p - b.p || cmp(a.name, b.name)); // the company's primary contact first
+  } else if (input.dataset.pick === "projects") { // Parent Project: the loaded projects, found by number or name
+    list = S.allProjects.map((p) => ({ id: p.id, name: p.Name || "", note: p.Project_Title || "", find: `${p.Name} ${p.Project_Title}` })).sort((a, b) => cmp(b.name, a.name));
+  } else {
+    // companies: the picker's kind first (clients and prospects; acquisition vendors, best fit first; mapping vendors), then
+    // every other company under "Other companies" (typing still finds it: nobody waits for an unfinished master)
+    const act = String(input.dataset.act || ""), pf = input.dataset.pf || "";
+    const kind = act === "newquote:Mapping" || /Mapping|Processing/.test(pf) ? "map" : act.startsWith("newquote") || input.dataset.pick === "vendors" ? "acq" : "client";
+    const ctx = matchCtx(input);
+    list = S.accounts.map((a) => {
+      const t = types(a), mine = KINDS[kind].some((x) => t.includes(x)), fit = kind === "client" ? null : vendorFit(a, kind, ctx);
+      const role = t.filter((x) => !(kind !== "client" && KINDS[kind].includes(x))).join(", ");
+      return { id: a.id, name: a.Account_Name, dv: mine, bad: mine && fit?.bad, key: mine && fit ? fit.key : [], note: mine && fit ? [fit.note, role].filter(Boolean).join(" · ") : t.join(", ") };
+    }).sort((a, b) => (b.dv ? 1 : 0) - (a.dv ? 1 : 0) || keyCmp(a.key, b.key) || cmp(a.name, b.name));
+  }
+  const hits = list.filter((x) => showAll || !q || String(x.find ?? x.name).toLowerCase().includes(q)).slice(0, 40);
+  const companies = !["contacts", "projects"].includes(input.dataset.pick);
+  if (!hits.length && q && !input.dataset.fresh && (companies ? Date.now() - (S.accAt || 0) > 3e4 : input.dataset.pick === "contacts")) {
+    // not here: perhaps just added in Zoho. Read the list again once, then search again
+    input.dataset.fresh = 1;
+    box.innerHTML = `<div class="empty">Looking in Zoho…</div>`; box.style.display = "block";
+    await (companies ? loadMasters() : contactsOf(input.dataset.acc, true)).catch(() => {});
+    if (document.activeElement === input) return showMatches(input);
+    return;
+  }
+  const btn = (x) => `<button type="button" data-choose="${x.id}" data-name="${esc(x.name)}"${x.bad ? ' class="bad"' : ""}>${esc(x.name)} <span class="muted">${esc(x.note || "")}</span></button>`;
+  const split = companies && hits.some((x) => x.dv) && hits.some((x) => !x.dv);
+  box.innerHTML = hits.length
+    ? hits.map((x, i) => (split && !x.dv && hits[i - 1]?.dv ? `<div class="sep">Other companies</div>` : "") + btn(x)).join("")
+    : `<div class="empty">${input.dataset.pick === "contacts" ? "No contacts at this company yet: add them on its Company page in Zoho" : input.dataset.pick === "projects" ? "No project matches" : "No company matches: add it in Zoho's Companies first"}</div>`;
+  box.style.display = "block";
+}
+const keyCmp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] ?? 0, y = b[i] ?? 0; if (x !== y) return x < y ? -1 : 1; } return 0; };
+// the job a vendor is matched to: the proposal's (or the project's) site and the version picked
+function matchCtx(input) {
+  if (input.dataset.pm === PROJ) {
+    const p = recOf(PROJ, input.dataset.pid) || {};
+    const v = S.allVersions.find((x) => x.id === p.Version?.id), d = S.deals.find((x) => x.id === p.Proposal?.id) || {};
+    return { lat: num(p.LAT ?? d.LAT), lon: num(p.LONG ?? d.LONG), st: stCode(p.State || d.Opportunity_State), ver: v };
+  }
+  const d = S.deal || {};
+  return { lat: num(d.LAT), lon: num(d.LONG), st: stCode(d.Opportunity_State), ver: S.versions.find((v) => v.id === S.picked) };
+}
+async function choose(btn) {
+  const box = btn.closest(".opts"), input = box.parentElement.querySelector("input");
+  box.style.display = "none";
+  const id = btn.dataset.choose, name = btn.dataset.name, act = input.dataset.act;
+  if (act === "newclient") { S.newClient = id; input.value = name; return; }
+  if (act.startsWith("newquote:")) {
+    if (S.busy) return say("Still working on the last click…");
+    return addQuote(act, id, name); // a second vendor picked while Zoho links the first waits its turn (oneRowChange)
+  }
+  if (act === "set") {
+    const { pm, pid, pf } = input.dataset;
+    input.value = name; input.dataset.was = name;
+    const more = pm === "Deals" && pf === "Parent_Project" ? { Addon_Parent_Version: S.allProjects.find((p) => p.id === id)?.Version?.id || null } : {}; // the parent's version too, as + Add-on sets it
+    return saveValue(pm, pid, pf, id, { id, name }, more);
+  }
+}
+function addQuote(act, id, name) {
+  const type = act.split(":")[1], verId = S.picked, dealId = S.deal?.id;
+  if (!verId || !dealId) return;
+  const box = document.activeElement;
+  if (box?.dataset?.pick) { box.value = ""; box.dataset.was = ""; box.blur(); } // the picker closes so the new row shows at once
+  if (rowsBusy(verId)) say(`Linking the quote in Zoho… ${name} waits its turn`);
+  return oneRowChange(verId, async () => {
+    const pv = recOf(VER, verId);
+    if (!pv) return say(`Version gone: ${name} was not added`, true);
+    // Zoho's scripts add the quote to the version's Acquisition / Mapping table and replace this placeholder Name with its AQ / MQ Quote ID.
+    // A new quote is a request: Quote Requested, no Quote Date Received yet
+    const code = fullVer(pv, recOf("Deals", dealId));
+    const data = { Name: `${code} | ${type} | ${name}`, Vendor: id, Quote_Type: type, Version: verId, Proposal: dealId, Proposal_Version_ID: code, Sync_Status: "Active", Quote_Status: "Quote Requested" };
+    const qid = await insert(QUO, data, "quote");
+    if (!qid) return;
+    const rec = { ...data, id: qid, Vendor: { id, name }, Version: { id: verId }, Proposal: { id: dealId, name: recOf("Deals", dealId)?.Deal_Name || "" } };
+    added.push({ m: QUO, rec, at: Date.now() });
+    S.allQuotes.push(rec);
+    if (S.deal?.id === dealId) S.quotes.push(rec);
+    paint(); contactsOf(id).then(() => paint());
+    // then wait for Zoho: the version's table has a row linked to the new quote AND the quote shows its Subform_Row_ID
+    const { sf, lk } = quoteTableOf(type);
+    const linked = await rowsSettled(verId, sf, async (rs) => {
+      if (!rs.some((row) => row[lk]?.id === qid)) return false;
+      const z = rows(await ZOHO.CRM.API.getRecord({ Entity: QUO, RecordID: qid }).catch(() => null))[0];
+      if (z?.Subform_Row_ID) Object.assign(rec, { Name: z.Name, Subform_Row_ID: z.Subform_Row_ID }); // its Quote ID (AQ… / MQ…)
+      return !!z?.Subform_Row_ID;
+    }, "Linking the quote in Zoho…");
+    refreshSoon(500);
+    say(linked ? `Added ${name} · ${time()}` : `Added ${name}, but Zoho has not linked it to the version yet: it shows after the next refresh`, !linked);
+  });
+}
+
+document.addEventListener("focusin", (e) => {
+  const el = e.target;
+  if (el.matches("input[data-f], select[data-f], textarea[data-f], input[data-pick]")) el.dataset.was = el.value;
+  if (el.dataset?.pick) showMatches(el);
+});
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "q") { S.q = el.value; return draw(); }
+  if (el.dataset.pick) { if (el.dataset.act === "newclient") S.newClient = null; showMatches(el); }
+});
+document.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.closest("#mspop")) return; // the multi-select box saves when it closes
+  if (el.id === "only") { S.only[S.mode] = el.checked; return draw(); } // Proposals: Open only; Projects: Hide completed
+  if (el.dataset.award) { if (el.checked) S.award.add(el.dataset.award); else S.award.delete(el.dataset.award); S.sure = null; return paint(); }
+  if (el.matches('select[data-m="Deals"][data-f="Stage"]')) return stageChosen(el);
+  if (el.matches(`select[data-m="${QUO}"][data-f="Quote_Status"]`)) return statusChosen(el);
+  // a date box is not saved here: Chrome fires change on every key of a typed date (0002-12-08, 0020-…); it saves on blur or Enter
+  if (el.matches("select[data-f], input[type=checkbox][data-f]")) return save(el);
+  if (el.matches("input[data-select]")) { // Selected: a tick box (acquisition, several) or a radio (mapping, one)
+    const q = S.quotes.find((x) => x.id === el.dataset.select);
+    if (q) setSelected(q, el.type === "radio" || el.checked);
+  }
+});
+// a mouse button down holds the redraws (paint) until it is released; a press on a list (select) opens the list's own
+// popup, which takes the release, so it does not count
+document.addEventListener("mousedown", (e) => { mouseAt = e.target.closest?.("select") ? 0 : Date.now(); }, true);
+const mouseUp = () => { if (!mouseAt) return; mouseAt = 0; if (pending) setTimeout(paint, 0); };
+document.addEventListener("mouseup", mouseUp, true);
+window.addEventListener("blur", mouseUp);
+// a click on a blank date box starts at the month: the blank box hides mm/dd/yyyy, and a click where the year would be
+// sent the first digits typed into the year
+document.addEventListener("mousedown", (e) => {
+  const d = e.target.closest?.("input[type=date]");
+  if (d && !d.value && !d.disabled && e.button === 0 && document.activeElement !== d) { e.preventDefault(); d.focus(); }
+}, true);
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest(".opts")) e.preventDefault();
+  if (e.target.closest("#mspop")) return;
+  // the multi-select box: a click outside saves it; a click on a multi-select cell opens that cell's box at once (on the
+  // press, so the redraw after the save cannot swallow the click); a click on the box's own cell just closes it
+  const cell = e.target.closest("[data-ms]"), was = MS.open ? msKey() : null;
+  if (MS.open) msClose(true);
+  if (cell && !cell.disabled && e.button === 0) { e.preventDefault(); if (!(was && cell.matches(was))) msOpen(cell); }
+});
+document.addEventListener("keydown", (e) => {
+  const el = e.target;
+  if (el.closest?.("#mspop")) return msKeys(e);
+  if (el.dataset?.pick) {
+    const box = el.parentElement.querySelector(".opts");
+    if (e.key === "Enter") { e.preventDefault(); box.querySelector("button[data-choose]")?.click(); }
+    if (e.key === "Escape") { el.value = el.dataset.was ?? ""; box.style.display = "none"; el.blur(); }
+    return;
+  }
+  if (el.id === "np-name" && e.key === "Enter") return $("#np-create").click();
+  if (el.matches("textarea[data-f]")) { // Comments: Enter is a new line; Ctrl or Cmd + Enter saves, Esc puts the text back
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) el.blur();
+    if (e.key === "Escape") { el.value = el.dataset.was ?? el.value; el.blur(); }
+    return;
+  }
+  if (!el.matches("input[data-f]")) return;
+  if (e.key === "Tab" && el.type === "date") { // Chrome's Tab goes month, day, year, then the box's own calendar icon, all still inside the box (no blur, so
+    // no save yet): a whole date is saved as Tab is pressed, and Tab itself is left alone. The screen is not redrawn while a date box has the focus
+    if (/^(19|20)\d\d-\d\d-\d\d$/.test(el.value) && el.value !== el.dataset.was) save(el);
+    return;
+  }
+  if (e.key === "Enter") el.blur();
+  if (e.key === "Escape") { el.value = el.dataset.was ?? el.value; el.blur(); }
+});
+document.addEventListener("focusout", (e) => {
+  const el = e.target;
+  if (el.matches("input[data-f]:not([type=checkbox]), textarea[data-f]") && el.value !== el.dataset.was) save(el); // dates too
+  if (["contacts", "projects", "vendors"].includes(el.dataset?.pick)) setTimeout(() => { el.parentElement.querySelector(".opts").style.display = "none"; if (el.value !== el.dataset.was) el.value = el.dataset.was ?? ""; }, 150);
+  if (pending) setTimeout(paint, 0);
+});
+window.addEventListener("scroll", (e) => { if (MS.open && !e.target.closest?.("#mspop")) msPlace(); }, true); // the box follows its cell
+window.addEventListener("resize", () => msPlace());
+// a button that creates something works once per click: while Zoho answers it is locked, so a double click (or a
+// keypress on the focused button) cannot add the record twice
+const ONCE = ["addv", "np-create", "add-note", "award-go"];
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button,tr,th,a,input,label") || e.target;
+  const once = ONCE.includes(t.id) || t.dataset.addon || t.dataset.dup || t.dataset.stagego || t.dataset.delv || t.dataset.delq;
+  if (!once) return onClick(e, t);
+  if (S.busy) return say("Still working on the last click…");
+  S.busy = true; t.disabled = true; t.blur();
+  try { await onClick(e, t); } finally { S.busy = false; t.disabled = false; }
+});
+async function onClick(e, t) {
+  // the two-step buttons (Award, delete a version, delete a quote): the second click of a double click lands on the redrawn
+  // Confirm / Delete? button and would confirm at once. Only a click of its own confirms
+  if (e.detail > 1 && (t.id === "award-go" || t.dataset.delv || t.dataset.delq)) return;
+  if (!e.target.closest(".pick")) document.querySelectorAll(".opts").forEach((o) => (o.style.display = "none"));
+  if (t.dataset.choose) return choose(t);
+  if (t.dataset.sites) { // the client's locations under the ⌖ button
+    const box = t.parentElement.querySelector(".opts"), d = recOf("Deals", t.dataset.sites), open = box.style.display === "block";
+    box.innerHTML = locsOf(d?.Account_Name?.id).filter((l) => l.Address_City).map((l) => `<button type="button" data-site="${l.id}">${esc(locCS(l))} <span class="muted">${esc([l.Location_Type, l.Name].filter(Boolean).join(" · "))}</span></button>`).join("");
+    box.style.display = open ? "none" : "block";
+    return;
+  }
+  if (t.dataset.site) { // City, State and that location's own LAT/LONG in one save
+    const l = S.allLocations.find((x) => x.id === t.dataset.site), d = S.deal;
+    t.closest(".opts").style.display = "none";
+    if (!l || !d) return;
+    const st = dealState(l.Address_State_Province);
+    return saveValue("Deals", d.id, "City", l.Address_City, l.Address_City, { ...(st ? { Opportunity_State: st } : {}), ...locLL(l) });
+  }
+  if (t.dataset.ms) { // a multi-select cell from the keyboard (Enter or Space); a mouse click (detail 1+) was done on the press
+    if (e.detail) return;
+    return MS.open ? msClose(true, true) : msOpen(t);
+  }
+  if (t.dataset.req) { // ✉ Email: Gmail opens (the link); a quote with no status becomes Quote Requested
+    const q = S.quotes.find((x) => x.id === t.dataset.req);
+    if (q && !q.Quote_Status) saveValue(QUO, q.id, "Quote_Status", "Quote Requested");
+    return;
+  }
+  if (t.dataset.mode) return showList(t.dataset.mode);
+  if (t.id === "back") {
+    if (S.view === "project") return S.projFrom && S.deals.some((d) => d.id === S.projFrom) ? openDeal(S.projFrom) : showList("projects");
+    if (S.view === "quote") { S.view = "record"; return draw(); }
+    return showList(S.mode);
+  }
+  if (t.dataset.jview) { S.jview = t.dataset.jview; return draw(); }
+  if (t.dataset.pstatus) { // the project's status: one click, like moving the row to another block of the sheet
+    const p = recOf(PROJ, S.proj);
+    if (p && p.Project_Status !== t.dataset.pstatus) saveValue(PROJ, p.id, "Project_Status", t.dataset.pstatus);
+    return;
+  }
+  if (t.dataset.rgroup) { S.rgroup.pipeline = t.dataset.rgroup; return draw(); }
+  if (t.dataset.sort) {
+    const [key, k] = t.dataset.sort.split("|");
+    const s = S.sort[key];
+    S.sort[key] = s && s.k === k ? { k, d: -s.d } : { k, d: 1 };
+    return draw();
+  }
+  if (t.dataset.goproject) return openProject(t.dataset.goproject, S.view === "record" ? S.deal?.id : S.view === "project" ? S.projFrom : null); // the project screen; companies live on Zoho's own pages
+  if (t.dataset.gocompany) return openZoho("Accounts", t.dataset.gocompany);
+  if (t.dataset.goproposal) return openDeal(t.dataset.goproposal);
+  if (t.dataset.zoho) return openZoho(t.dataset.ent || QUO, t.dataset.zoho);
+  if (t.matches("tr[data-open]") && !e.target.closest("button,input,select,a")) {
+    const id = t.dataset.id;
+    return t.dataset.open === "project" ? openProject(id) : openDeal(id);
+  }
+  if (t.matches("tr[data-v]") && !e.target.closest("input,button,select,textarea") && t.dataset.v !== S.picked) { S.picked = t.dataset.v; return paint(); }
+  if (t.id === "addv") {
+    const rec = await addVersion(); // the latest version's fields, not its quotes
+    if (rec) document.querySelector(`[data-m="${VER}"][data-id="${rec.id}"][data-f="Name"]`)?.select();
+    return;
+  }
+  if (t.dataset.dup) return duplicateVersion(t.dataset.dup);
+  if (t.id === "award-go") {
+    const ids = awardIdsNow(); // never a version that has since lost its Proposal Total or been Withdrawn
+    if (!ids.length) return;
+    if (S.sure !== "award") { S.sure = "award"; say("Click Confirm: DVT Won, and a project for each ticked version"); return paint(); }
+    return acceptVersions(ids);
+  }
+  if (t.dataset.stagego) return stageGo();
+  if (t.dataset.stagecancel) { S.stageAsk = null; say("Opportunity Status not changed"); return paint(); }
+  if (t.dataset.delv) {
+    if (S.sure !== "delv:" + t.dataset.delv) { S.sure = "delv:" + t.dataset.delv; say("Click Delete? to delete the version and its quotes"); return paint(); }
+    return deleteVersion(t.dataset.delv);
+  }
+  if (t.dataset.delq) {
+    if (S.sure !== "delq:" + t.dataset.delq) { S.sure = "delq:" + t.dataset.delq; say("Click Delete? to delete the quote"); return paint(); }
+    return deleteQuote(t.dataset.delq);
+  }
+  if (t.id === "quotation") { S.view = "quote"; return draw(); }
+  if (t.id === "print") return window.print();
+  if (t.id === "add-note") {
+    const txt = $("#note-text").value.trim(), dealId = S.deal.id; // the proposal the note is for, even if another is opened meanwhile
+    if (!txt) return say("Type the note first", true);
+    say("Saving note…");
+    const r = await ZOHO.CRM.API.addNotes({ Entity: "Deals", RecordID: dealId, Title: "Follow up", Content: txt }).catch((x) => x);
+    if (!ok(r)) return zohoSaid(r);
+    if (S.deal?.id === dealId) {
+      S.notes.unshift({ Note_Content: txt, Created_Time: new Date().toISOString(), Owner: { name: "you" } });
+      const box = $("#note-text");
+      if (box) box.value = "";
+    }
+    return saveValue("Deals", dealId, "DV_Latest_Follow_Up", today());
+  }
+  if (t.dataset.addon) {
+    // an add-on is a proposal of its own (versions, quotes, Award) tied to this proposal's project; Award numbers its project -1, -2
+    const p = S.allProjects.find((x) => x.id === t.dataset.addon) || S.projects.find((x) => x.id === t.dataset.addon), deal = S.deal;
+    if (!p || !deal?.Account_Name) return say("This proposal has no client to copy", true);
+    const name = `${deal.Deal_Name || p.Name} - add-on`;
+    const layout = S.deals.find((d) => d.Layout?.id)?.Layout?.id;
+    const data = { Deal_Name: name, Stage: "Preparing Proposal", Opportunity_Type: "Add On (Existing Project)", Add_On_Opportunity: true, Parent_Project: p.id, ...(p.Version?.id ? { Addon_Parent_Version: p.Version.id } : {}), Proposal_Request_Date: today(), Account_Name: deal.Account_Name.id,
+      ...(deal.Contact_Name ? { Contact_Name: deal.Contact_Name.id } : {}), Closing_Date: addDays(today(), 2), DV_Next_Follow_Up: addDays(today(), 9), ...(layout ? { Layout: { id: layout } } : {}),
+      // the same site (LAT/LONG too) and market as the job it adds to
+      ...Object.fromEntries([["City", deal.City], ["Opportunity_State", deal.Opportunity_State], ["LAT", deal.LAT], ["LONG", deal.LONG], ["Market_Sector", deal.Market_Sector], ["Market_Sub_Sector", listOf(deal.Market_Sub_Sector).length ? listOf(deal.Market_Sub_Sector) : null]].filter(([, v]) => v)) };
+    const id = await insert("Deals", data, "add-on proposal");
+    if (!id) return;
+    return openNew(id, true); // then version .1
+  }
+  if (t.id === "new") { $("#newform").style.display = "flex"; $("#np-name").focus(); return; }
+  if (t.id === "np-cancel") { $("#newform").style.display = "none"; return; }
+  if (t.id === "np-create") {
+    const name = $("#np-name").value.trim();
+    if (!name) return say("Type the Opportunity Name first", true);
+    if (!S.newClient) return say("Pick the client from the list first", true);
+    let layout = S.deals.find((d) => d.Layout?.id)?.Layout?.id;
+    if (!layout) layout = ((await ZOHO.CRM.META.getLayouts({ Entity: "Deals" }))?.layouts || []).find((l) => l.name === "Standard")?.id;
+    // Closing_Date here is the Proposal Due Date (FMAP): today + 2; Next Follow Up today + 9
+    // City and State start from the client's only location, else its Headquarters: a default shown on the screen, changed when the site is elsewhere
+    const home = homeLoc(S.newClient), hst = home ? dealState(home.Address_State_Province) : "";
+    const site = home ? { City: home.Address_City, ...(hst ? { Opportunity_State: hst } : {}), ...locLL(home) } : {};
+    const client = S.accounts.find((a) => a.id === S.newClient)?.Account_Name || "the client";
+    const id = await insert("Deals", { Deal_Name: name, Stage: "Preparing Proposal", Closing_Date: addDays(today(), 2), Proposal_Request_Date: today(), Opportunity_Type: "New Opportunity", Add_On_Opportunity: false, Account_Name: S.newClient, DV_Next_Follow_Up: addDays(today(), 9), ...site, ...(layout ? { Layout: { id: layout } } : {}) }, "proposal");
+    if (!id) return;
+    $("#newform").style.display = "none"; $("#np-name").value = ""; document.querySelector('[data-act="newclient"]').value = ""; S.newClient = null;
+    await openNew(id); // then version .1
+    if (home) { say(`City, State from ${client}'s ${home.Location_Type === "Headquarters" ? "HQ" : "location"} (${locCS(home)}). Site elsewhere? Change them or use ⌖`); S.holdNote = Date.now() + 2e4; }
+    return;
+  }
+}
+
+// a refused Zoho call rejects its promise: say why on the status line instead of hanging
+window.addEventListener("unhandledrejection", (e) => {
+  const r = e.reason;
+  const d = r?.data?.[0] ?? r;
+  say("Zoho said: " + (d?.message || String(d)) + (d?.details ? " " + JSON.stringify(d.details) : "") + (d?.code ? " (" + d.code + ")" : ""), true);
+});
+
+ZOHO.embeddedApp.on("PageLoad", async () => {
+  try {
+    if (loadCache()) { mapFields(); draw(); say("Showing the last copy · refreshing…"); } // instant on every visit after the first
+    const fresh = S.fieldsAt && Date.now() - S.fieldsAt < 864e5 && S.fields[VER] && S.fields[QUO] && S.fields.Deals && S.fields[PROJ]; // cache key dvt-widget-cache-4
+    if (!fresh) { // the field lists (picklists) and the Market Sector -> Sub Sector map change rarely: fetched once a day
+      await Promise.all([VER, QUO, "Deals", PROJ].map((m) => loadFields(m).catch(() => {}))); // one at a time inside Zoho's bridge anyway
+      S.sectorMap = await loadSectors().catch(() => S.sectorMap);
+      S.fieldsAt = Date.now(); mapFields();
+    }
+    await loadLists(!S.accounts.length);
+    paint();
+    say(`Up to date · ${time()} · ${S.loadSecs}s`);
+  } catch (err) {
+    say("Could not load: " + (err?.message || JSON.stringify(err)), true);
+    if (!S.deals.length) $("#main").innerHTML = `<div class="empty err">${esc(JSON.stringify(err))}</div>`;
+  }
+});
+ZOHO.embeddedApp.init();
+</script>
+</body>
+</html>

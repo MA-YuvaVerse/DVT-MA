@@ -1,104 +1,858 @@
 void automation.sync_vendor_quotes(String versionId)
 {
-	// Scope/Versions create/edit.
-	// 1) version number (ProposalID.n) + two-way sync with the proposal's scope row (row found by its Version ID lookup;
-	//    a version created on its own gets a new row - never a duplicate)
-	// 2) Acquisition / Mapping quote rows -> Vendor Quotes (create or update, keyed by the row's quote lookup)
-	// 3) Mapping Cost/Acre = vendor cost / version Mapping Acres; selected costs rolled up to the version
-	rec = zoho.crm.getRecordById("Scope_Versions",versionId.toLong());
-	if(rec.get("id") == null)
+// Scope/Versions create/edit. The version record is the master copy of a version; the deal's scope row mirrors it.
+// 1) ProposalID.n and the deal's scope row (version -> row), 2) Version Status rules, 3) dates on a brand-new version,
+// 4) quote rows -> Vendor Quotes (new ones get their AQ/MQ Quote ID as Name; an existing quote keeps its own values and
+// copies them to its row), 5) Mapping Cost/Acre and the selected acquisition / mapping costs rolled up to the version
+// (the margin formulas use them).
+// Order: quotes, then one version update (no trigger), then the deal update (with the trigger) last, so the deal's
+// script never sees a half-saved version (it would number it again, and that save would make its quotes twice).
+rec = zoho.crm.getRecordById("Scope_Versions",versionId.toLong());
+if(rec.get("id") == null)
+{
+	return;
+}
+today = zoho.currentdate;
+vname = ifnull(rec.get("Name"),"");
+vupd = Map();
+dealRef = rec.get("Proposal_Name");
+dealId = "";
+if(dealRef != null)
+{
+	dealId = dealRef.get("id").toString();
+}
+// legacy values are translated when read, never written
+verLegacy = {"Open":"Preparing Proposal","Selected":"Awarded","DVT Won":"Awarded","Not Selected":"Declined","Cancelled":"Withdrawn","Abandoned":"Withdrawn"};
+quoteLegacy = {"Quotes Requested":"Quote Requested","Not Started":"Quote Requested","Quotes Received":"Quote Received"};
+deal = Map();
+pid = "";
+rows = List();
+if(dealId != "")
+{
+	deal = zoho.crm.getRecordById("Deals",dealId.toLong());
+	pid = ifnull(deal.get("Proposal_ID"),"");
+	rows = ifnull(deal.get("Proposal_Services_Scope"),List());
+}
+// 2. Version Status, worked out before the row sync so the row gets the result
+vsRaw = ifnull(rec.get("Status"),"");
+vs = vsRaw;
+if(verLegacy.containsKey(vsRaw))
+{
+	vs = verLegacy.get(vsRaw);
+}
+// blank -> Preparing Proposal
+if(vs == "")
+{
+	vs = "Preparing Proposal";
+}
+sent = ifnull(rec.get("Proposal_Sent_Date"),"").toString();
+// a Proposal Sent Date on a version being prepared makes it Submitted
+if(sent != "" && vs == "Preparing Proposal")
+{
+	vs = "Submitted";
+}
+// a Submitted version with no Proposal Sent Date gets today
+if(vs == "Submitted" && sent == "")
+{
+	vupd.put("Proposal_Sent_Date",today.toString("yyyy-MM-dd"));
+}
+if(vs != vsRaw)
+{
+	vupd.put("Status",vs);
+}
+// 3. a brand-new version (Created Time = Modified Time): a blank Version Request Date gets the later of the deal's
+// Proposal Request Date and today, a blank Due Date gets the Version Request Date + 2 days
+created = ifnull(rec.get("Created_Time"),"").toString();
+if(created != "" && created == ifnull(rec.get("Modified_Time"),"").toString())
+{
+	dop = ifnull(rec.get("Date_of_Proposal"),"").toString();
+	if(dop == "")
 	{
-		return;
-	}
-	vname = ifnull(rec.get("Name"),"");
-	vupd = Map();
-	dealRef = rec.get("Proposal_Name");
-	dealId = "";
-	if(dealRef != null)
-	{
-		dealId = dealRef.get("id").toString();
-	}
-	verToRow = {"Open":"Open","Selected":"Selected","Not Selected":"Not Selected","Cancelled":"Cancelled","Abandoned":"Abandoned"};
-	rowToVer = {"Open":"Open","Selected":"Selected","Not Selected":"Not Selected","Cancelled":"Cancelled","Abandoned":"Abandoned","DVT Won":"Selected"};
-	// ---------- 1. proposal scope row ----------
-	if(dealId != "")
-	{
-		deal = zoho.crm.getRecordById("Deals",dealId.toLong());
-		pid = ifnull(deal.get("Proposal_ID"),"");
-		rows = ifnull(deal.get("Proposal_Services_Scope"),List());
-		myRow = null;
-		maxv = 0;
-		for each  r in rows
+		dopDate = today;
+		prd = ifnull(deal.get("Proposal_Request_Date"),"").toString();
+		if(prd.length() >= 10)
 		{
-			if(r.get("P_Version") != null && r.get("P_Version").get("id").toString() == versionId)
+			prdDate = prd.subString(0,10).toDate("yyyy-MM-dd");
+			if(today.daysBetween(prdDate) > 0)
 			{
-				myRow = r;
+				dopDate = prdDate;
 			}
 		}
-		if(pid != "" && !vname.startsWith(pid + "."))
+		dop = dopDate.toString("yyyy-MM-dd");
+		vupd.put("Date_of_Proposal",dop);
+	}
+	if(ifnull(rec.get("Due_Date"),"").toString() == "" && dop.length() >= 10)
+	{
+		vupd.put("Due_Date",dop.subString(0,10).toDate("yyyy-MM-dd").addDay(2).toString("yyyy-MM-dd"));
+	}
+}
+// 1. ProposalID.n (as today)
+if(pid != "" && !vname.startsWith(pid + "."))
+{
+	maxv = 0;
+	names = List();
+	// the OTHER versions' numbers only: a run that read this version before a parallel run numbered it must give it the
+	// same number, not the next one (two quick saves of a new version would otherwise make it .4 instead of .3)
+	vers = zoho.crm.searchRecords("Scope_Versions","(Proposal_Name:equals:" + dealId + ")");
+	for each  v in vers
+	{
+		if(v.get("id").toString() != versionId)
 		{
-			vers = zoho.crm.searchRecords("Scope_Versions","(Proposal_Name:equals:" + dealId + ")");
-			for each  v in vers
+			names.add(ifnull(v.get("Name"),"").toString());
+		}
+	}
+	// a version numbered a moment ago may not be in the search yet: its number is also on the proposal's scope rows
+	for each  r in rows
+	{
+		if(r.get("P_Version") != null)
+		{
+			if(r.get("P_Version").get("id").toString() != versionId)
 			{
-				nm = ifnull(v.get("Name"),"");
-				if(nm.startsWith(pid + "."))
+				names.add(ifnull(r.get("P_Version").get("name"),"").toString());
+			}
+		}
+	}
+	for each  nm in names
+	{
+		if(nm.startsWith(pid + "."))
+		{
+			sfx = nm.subString(pid.length() + 1);
+			if(sfx.isNumber())
+			{
+				if(sfx.toLong() > maxv)
 				{
-					sfx = nm.subString(pid.length() + 1);
-					if(sfx.isNumber() && sfx.toLong() > maxv)
+					maxv = sfx.toLong();
+				}
+			}
+		}
+	}
+	if(rec.get("Title") == null && vname != "")
+	{
+		vupd.put("Title",vname);
+	}
+	vname = pid + "." + (maxv + 1);
+	vupd.put("Name",vname);
+}
+// 4. quote rows -> Vendor Quotes. The row is the master of the selection (the tick, so the Selected / Alternate status)
+// and of the bookkeeping (version, proposal, row id). An existing quote is the master of its own values (vendor, sensor,
+// cost, frame count, days, comments): they are copied quote -> row here, as the quote's own script does, so a row that
+// has not caught up with a quote typed a second ago never puts the old value back on the quote. A row with no quote yet
+// makes a new quote from the row's values (as today: Duplicate and rows added on the version page)
+acres = ifnull(rec.get("Mapping_Acres"),0).toDecimal();
+existing = zoho.crm.searchRecords("Vendor_Quotes","(Scope_Version:equals:" + versionId + ")");
+vqById = Map();
+vqByRow = Map();
+for each  e in existing
+{
+	vqById.put(e.get("id").toString(),e);
+	if(e.get("Subform_Row_ID") != null)
+	{
+		vqByRow.put(e.get("Subform_Row_ID").toString(),e.get("id").toString());
+	}
+}
+// quotes read by id in this run (as saved now, not a search copy)
+vqFresh = List();
+seen = List();
+acqSel = List();
+mapSel = List();
+acqOut = List();
+mapOut = List();
+acqNames = List();
+mapNames = List();
+acqChanged = false;
+mapChanged = false;
+for each  kind in {"Acquisition","Mapping"}
+{
+	if(kind == "Acquisition")
+	{
+		qrows = ifnull(rec.get("Acquisition_Vendor_Quotes"),List());
+		lk = "Acq_Quote_ID";
+		sfk = "Acquisition_Vendor_Quotes";
+	}
+	else
+	{
+		qrows = ifnull(rec.get("Mapping_Quotes"),List());
+		lk = "Map_Quote_ID";
+		sfk = "Mapping_Quotes";
+	}
+	for each  r in qrows
+	{
+		rowId = r.get("id").toString();
+		out = {"id":r.get("id")};
+		// row -> quote: the bookkeeping and the selection
+		m = Map();
+		m.put("Quote_Type",kind);
+		m.put("Proposal",ifnull(dealId,""));
+		m.put("Scope_Version",versionId);
+		m.put("Proposal_Version_ID",vname);
+		m.put("Subform_Row_ID",rowId);
+		m.put("Sync_Status","Active");
+		// the version's acres and Linear Miles as they are: blank stays blank (Dec 10: a version with no acres gave its quotes 0);
+		// they give the quote's $/Acre and $/Linear Mile. Dec 9: Flight Acres is the quote's own (typed per quote on the DV Proposals
+		// screen, $/Flight Acre): a new quote takes its row's, else the version's, and an existing quote keeps its own
+		m.put("Mapping_Acres",rec.get("Mapping_Acres"));
+		m.put("Linear_Miles",rec.get("Linear_Miles"));
+		// the row's own values: they make a new quote (an existing quote keeps its own)
+		mv = Map();
+		mv.put("Comments",r.get("Comments"));
+		if(kind == "Acquisition")
+		{
+			vendor = r.get("Acquisition_Vendor");
+			sel = ifnull(r.get("Is_Selected_Vendor"),false);
+			cost = r.get("Vendor_Cost");
+			mv.put("Frame_Count",r.get("Vendor_Frame_Count"));
+			sn = r.get("Acquisition_Sensor_Name");
+			if(sn != null)
+			{
+				mv.put("Acquisition_Sensor",sn.get("id").toString());
+			}
+			mv.put("GSD_cm",r.get("GSD_cm"));
+			mv.put("LiDAR_PPSM",r.get("LiDAR_PPSM"));
+			mv.put("Flight_Acres",ifnull(r.get("Flight_Acres"),rec.get("Flight_Acres")));
+			if(r.get("Sensor_Technology") != null)
+			{
+				mv.put("Sensor_Technology",r.get("Sensor_Technology"));
+			}
+			rqd = ifnull(r.get("Acq_Quote_Date"),"").toString();
+			rqs = ifnull(r.get("Acq_Quote_Status"),"");
+		}
+		else
+		{
+			vendor = r.get("Mapping_Vendor_Name");
+			sel = ifnull(r.get("Is_Selected_Mapping_Vendor"),false);
+			cost = r.get("Mapping_Vendor_Cost");
+			d = ifnull(r.get("Est_Project_Days"),"").toString();
+			if(d.isNumber())
+			{
+				mv.put("Est_Project_Days",d.toDecimal().round(0).toLong());
+			}
+			rqd = ifnull(r.get("Mapping_Quote_Date"),"").toString();
+			rqs = ifnull(r.get("Map_Quote_Status"),"");
+		}
+		// Dec 9: the row's Quote Date Received makes a new quote's
+		if(rqd != "")
+		{
+			mv.put("Quote_Date",rqd);
+		}
+		mv.put("Vendor_Cost",cost);
+		m.put("Is_Selected_Vendor",sel);
+		vn = "Vendor TBD";
+		selName = "";
+		if(vendor != null)
+		{
+			vn = vendor.get("name");
+			selName = vn;
+			mv.put("Vendor",vendor.get("id").toString());
+		}
+		nm = vname + " | " + kind + " | " + vn;
+		if(nm.length() > 120)
+		{
+			nm = nm.subString(0,120);
+		}
+		newName = nm;
+		vqId = "";
+		cur = "";
+		if(r.get(lk) != null)
+		{
+			vqId = r.get(lk).get("id").toString();
+			cur = vqId;
+		}
+		if(vqId == "" && vqByRow.containsKey(rowId))
+		{
+			vqId = vqByRow.get(rowId);
+		}
+		rowGone = false;
+		if(vqId == "")
+		{
+			// a row with no quote (e.g. a duplicated version saved twice in a few seconds): another run may have made and linked
+			// its quote a moment ago, which the search does not show yet, so the version is read again right before a quote
+			// is made for the row (never a second quote); a row deleted meanwhile gets none
+			xv = zoho.crm.getRecordById("Scope_Versions",versionId.toLong());
+			if(xv.get("id") != null)
+			{
+				rowGone = true;
+				for each  xr in ifnull(xv.get(sfk),List())
+				{
+					if(xr.get("id").toString() == rowId)
 					{
-						maxv = sfx.toLong();
+						rowGone = false;
+						if(xr.get(lk) != null)
+						{
+							vqId = xr.get(lk).get("id").toString();
+							cur = vqId;
+						}
 					}
 				}
 			}
-			if(rec.get("Title") == null && vname != "")
-			{
-				vupd.put("Title",vname);
-			}
-			vname = pid + "." + (maxv + 1);
-			vupd.put("Name",vname);
 		}
-		rm = Map();
-		rm.put("Proposal_Title",ifnull(rec.get("Title"),vupd.get("Title")));
-		rm.put("Proposal_Total",rec.get("Value"));
-		rm.put("Project_Type",rec.get("Project_Type"));
-		rm.put("Project_Deliverables",rec.get("Project_Deliverables"));
-		rm.put("Type",rec.get("Sensor_Type"));
-		rm.put("Mapping_Acres",rec.get("Mapping_Acres"));
-		rm.put("Flight_Acres",rec.get("Flight_Acres"));
-		g = ifnull(rec.get("GSD"),"");
-		if(g.isNumber())
+		if(vqId == "" && !rowGone)
 		{
-			rm.put("GSD",g.toDecimal());
+			// another run may have made this row's quote and not linked it yet (it links its rows at its end): the newest quotes
+			// are read directly (the search does not show them yet), so a row never gets a second quote
+			newestQ = zoho.crm.getRecords("Vendor_Quotes",1,50,{"sort_by":"Created_Time","sort_order":"desc"});
+			for each  nq in newestQ
+			{
+				if(ifnull(nq.get("Subform_Row_ID"),"").toString() == rowId)
+				{
+					vqId = nq.get("id").toString();
+				}
+			}
 		}
-		rm.put("LiDAR_PPSM",rec.get("LiDAR_PPSM"));
-		vs = ifnull(rec.get("Status"),"Open");
+		if(vqId != "" && !vqById.containsKey(vqId))
+		{
+			// search-index lag: a quote made a second ago may be missing from the search, so the linked quote is loaded by id
+			// before it is taken as missing (it counts when it belongs to this version); never a second quote for one row
+			x = zoho.crm.getRecordById("Vendor_Quotes",vqId.toLong());
+			if(x.get("id") != null && x.get("Scope_Version") != null)
+			{
+				if(x.get("Scope_Version").get("id").toString() == versionId)
+				{
+					vqById.put(vqId,x);
+					vqFresh.add(vqId);
+				}
+			}
+		}
+		// the cost that counts for this row: the quote's when it has one
+		useCost = cost;
+		if(vqId != "" && vqById.containsKey(vqId))
+		{
+			ex = vqById.get(vqId);
+			alive = true;
+			qch = Map();
+			rch = Map();
+			for each  attempt in {1,2}
+			{
+				// quote status: a legacy value translated; selected -> Selected; no longer selected but Selected -> Alternate
+				qsRaw = ifnull(ex.get("Quote_Status"),"");
+				qs = qsRaw;
+				if(quoteLegacy.containsKey(qsRaw))
+				{
+					qs = quoteLegacy.get(qsRaw);
+				}
+				if(sel)
+				{
+					qs = "Selected";
+				}
+				else if(qs == "Selected")
+				{
+					qs = "Alternate";
+				}
+				qch = Map();
+				if(qs != qsRaw)
+				{
+					qch.put("Quote_Status",qs);
+				}
+				for each  k in m.keys()
+				{
+					a = ifnull(m.get(k),"").toString();
+					ev = ex.get(k);
+					b = ifnull(ev,"").toString();
+					// a lookup compares by its id (chosen by field, never by what a value contains)
+					if(ev != null && (k == "Scope_Version" || k == "Proposal"))
+					{
+						b = ev.get("id").toString();
+					}
+					// numbers compare as decimals, except long ids (19 digits), which compare exactly as text
+					if(a.isNumber() && b.isNumber() && a.length() < 16 && b.length() < 16)
+					{
+						if(a.toDecimal() != b.toDecimal())
+						{
+							qch.put(k,m.get(k));
+						}
+					}
+					else if(a != b)
+					{
+						qch.put(k,m.get(k));
+					}
+				}
+				// quote -> row: the quote's own values, as the quote's script copies them
+				rv = Map();
+				if(ex.get("Vendor") != null)
+				{
+					rv.put(if(kind == "Mapping","Mapping_Vendor_Name","Acquisition_Vendor"),ex.get("Vendor").get("id").toString());
+				}
+				rv.put(if(kind == "Mapping","Mapping_Vendor_Cost","Vendor_Cost"),ex.get("Vendor_Cost"));
+				rv.put("Comments",ex.get("Comments"));
+				// Dec 9: the quote's Quote Date Received and Quote Status (as worked out above) are shown on its row too
+				qsOut = null;
+				if(qs != "")
+				{
+					qsOut = qs;
+				}
+				if(kind == "Mapping")
+				{
+					if(ex.get("Est_Project_Days") != null)
+					{
+						rv.put("Est_Project_Days",ex.get("Est_Project_Days").toString());
+					}
+					rv.put("Mapping_Quote_Date",ex.get("Quote_Date"));
+					rv.put("Map_Quote_Status",qsOut);
+				}
+				else
+				{
+					rv.put("Vendor_Frame_Count",ex.get("Frame_Count"));
+					if(ex.get("Acquisition_Sensor") != null)
+					{
+						rv.put("Acquisition_Sensor_Name",ex.get("Acquisition_Sensor").get("id").toString());
+					}
+					else
+					{
+						rv.put("Acquisition_Sensor_Name",null);
+					}
+					// Dec 9: GSD (cm), LiDAR PPSM, Flight Acres and Sensor Technology, as on the DV Proposals screen
+					rv.put("GSD_cm",ex.get("GSD_cm"));
+					rv.put("LiDAR_PPSM",ex.get("LiDAR_PPSM"));
+					rv.put("Flight_Acres",ex.get("Flight_Acres"));
+					rv.put("Sensor_Technology",ex.get("Sensor_Technology"));
+					rv.put("Acq_Quote_Date",ex.get("Quote_Date"));
+					rv.put("Acq_Quote_Status",qsOut);
+				}
+				rch = Map();
+				for each  k in rv.keys()
+				{
+					a = ifnull(rv.get(k),"").toString();
+					ev = r.get(k);
+					b = ifnull(ev,"").toString();
+					if(ev != null && (k == "Acquisition_Vendor" || k == "Mapping_Vendor_Name" || k == "Acquisition_Sensor_Name"))
+					{
+						b = ev.get("id").toString();
+					}
+					if(a.isNumber() && b.isNumber() && a.length() < 16 && b.length() < 16)
+					{
+						if(a.toDecimal() != b.toDecimal())
+						{
+							rch.put(k,rv.get(k));
+						}
+					}
+					else if(a != b)
+					{
+						rch.put(k,rv.get(k));
+					}
+				}
+				if(attempt == 1 && !vqFresh.contains(vqId) && (qch.size() > 0 || rch.size() > 0))
+				{
+					// something to write: decide on the quote as saved now, not on the search copy (it can predate the last save,
+					// e.g. a status just chosen on the DV Proposals screen)
+					vqFresh.add(vqId);
+					x = zoho.crm.getRecordById("Vendor_Quotes",vqId.toLong());
+					if(x.get("id") == null)
+					{
+						alive = false;
+						break;
+					}
+					ex = x;
+					vqById.put(vqId,x);
+				}
+				else
+				{
+					break;
+				}
+			}
+			if(alive)
+			{
+				if(qch.size() > 0)
+				{
+					for each  k in qch.keys()
+					{
+						if(qch.get(k) == "")
+						{
+							qch.put(k,null);
+						}
+					}
+					zoho.crm.updateRecord("Vendor_Quotes",vqId.toLong(),qch);
+				}
+				if(rch.size() > 0)
+				{
+					for each  k in rch.keys()
+					{
+						out.put(k,rch.get(k));
+					}
+					if(kind == "Acquisition")
+					{
+						acqChanged = true;
+					}
+					else
+					{
+						mapChanged = true;
+					}
+				}
+				useCost = ex.get("Vendor_Cost");
+				if(ex.get("Vendor") != null)
+				{
+					selName = ex.get("Vendor").get("name");
+				}
+			}
+			else
+			{
+				// the quote was deleted meanwhile (the DV Proposals screen deletes its row first): nothing is written for it
+				seen.add(vqId);
+				vqId = "";
+			}
+		}
+		else if(!rowGone)
+		{
+			// a new quote from the row: its values, Selected when selected, else Quote Received with a cost, else Quote Requested
+			for each  k in mv.keys()
+			{
+				m.put(k,mv.get(k));
+			}
+			if(m.get("Proposal") == "")
+			{
+				m.remove("Proposal");
+			}
+			if(sel)
+			{
+				m.put("Quote_Status","Selected");
+			}
+			else if(rqs != "" && rqs != "Selected")
+			{
+				// Dec 9: a status typed on the row (e.g. Declined to Quote) is kept
+				m.put("Quote_Status",rqs);
+			}
+			else if(m.get("Vendor_Cost") != null)
+			{
+				m.put("Quote_Status","Quote Received");
+			}
+			else
+			{
+				m.put("Quote_Status","Quote Requested");
+			}
+			// placeholder name: assign_unique_id replaces it with the AQ / MQ number (the Quote ID)
+			m.put("Name",newName);
+			cr = zoho.crm.createRecord("Vendor_Quotes",m);
+			info cr;
+			if(cr.get("id") != null)
+			{
+				vqId = cr.get("id").toString();
+				automation.assign_unique_id("Vendor_Quotes",vqId);
+			}
+		}
+		// Mapping Cost/Acre (as today), from the cost that counts
+		if(kind == "Mapping" && useCost != null && acres > 0 && !rowGone)
+		{
+			ca = (useCost.toDecimal() / acres).round(2);
+			if(ifnull(r.get("Cost_Acre1"),"").toString() == "" || r.get("Cost_Acre1").toDecimal() != ca)
+			{
+				out.put("Cost_Acre1",ca);
+				mapChanged = true;
+			}
+		}
+		// Dec 9: Mapping $/Linear Mile = cost / the version's Linear Miles (blank when the version is not linear)
+		if(kind == "Mapping" && !rowGone)
+		{
+			miles = ifnull(rec.get("Linear_Miles"),0).toDecimal();
+			curCpm = ifnull(r.get("Cost_per_Linear_Mile"),"").toString();
+			if(useCost != null && miles > 0)
+			{
+				cpm = (useCost.toDecimal() / miles).round(2);
+				if(curCpm == "" || curCpm.toDecimal() != cpm)
+				{
+					out.put("Cost_per_Linear_Mile",cpm);
+					mapChanged = true;
+				}
+			}
+			else if(curCpm != "")
+			{
+				out.put("Cost_per_Linear_Mile",null);
+				mapChanged = true;
+			}
+		}
+		if(sel && !rowGone)
+		{
+			if(selName != "")
+			{
+				if(kind == "Acquisition")
+				{
+					if(!acqNames.contains(selName))
+					{
+						acqNames.add(selName);
+					}
+				}
+				else if(!mapNames.contains(selName))
+				{
+					mapNames.add(selName);
+				}
+			}
+			sc = Map();
+			if(kind == "Acquisition")
+			{
+				sc.put("Vendor_Cost",useCost);
+				acqSel.add(sc);
+			}
+			else
+			{
+				sc.put("Mapping_Vendor_Cost",useCost);
+				mapSel.add(sc);
+			}
+		}
+		if(vqId != "")
+		{
+			seen.add(vqId);
+			if(cur != vqId)
+			{
+				out.put(lk,vqId);
+				if(kind == "Acquisition")
+				{
+					acqChanged = true;
+				}
+				else
+				{
+					mapChanged = true;
+				}
+			}
+		}
+		if(kind == "Acquisition")
+		{
+			acqOut.add(out);
+		}
+		else
+		{
+			mapOut.add(out);
+		}
+	}
+}
+for each  k in vqById.keys()
+{
+	e = vqById.get(k);
+	// a quote just added on the DV Proposals screen has no row yet (its own script adds it): it is not removed
+	if(!seen.contains(k) && ifnull(e.get("Sync_Status"),"") != "Removed from Version" && ifnull(e.get("Subform_Row_ID"),"").toString() != "")
+	{
+		zoho.crm.updateRecord("Vendor_Quotes",k.toLong(),{"Sync_Status":"Removed from Version"});
+	}
+}
+if(acqChanged || mapChanged)
+{
+	// the quote tables are saved whole (a row left out is deleted): rebuild them from the version as saved now, so a row
+	// added a moment ago (a quote added on the DV Proposals screen) is kept and a row deleted meanwhile is not sent back
+	curVer = zoho.crm.getRecordById("Scope_Versions",versionId.toLong());
+	for each  kind in {"Acquisition","Mapping"}
+	{
+		if(kind == "Acquisition")
+		{
+			sfName = "Acquisition_Vendor_Quotes";
+			outList = acqOut;
+			doIt = acqChanged;
+		}
+		else
+		{
+			sfName = "Mapping_Quotes";
+			outList = mapOut;
+			doIt = mapChanged;
+		}
+		if(doIt)
+		{
+			byRow = Map();
+			for each  o in outList
+			{
+				byRow.put(o.get("id").toString(),o);
+			}
+			curRows = ifnull(rec.get(sfName),List());
+			if(curVer.get("id") != null)
+			{
+				curRows = ifnull(curVer.get(sfName),List());
+			}
+			rebuilt = List();
+			for each  cr0 in curRows
+			{
+				cid = cr0.get("id").toString();
+				if(byRow.containsKey(cid))
+				{
+					rebuilt.add(byRow.get(cid));
+				}
+				else
+				{
+					rebuilt.add({"id":cr0.get("id")});
+				}
+			}
+			vupd.put(sfName,rebuilt);
+		}
+	}
+}
+// 5. roll-ups (as today): the sum of the selected rows' cost per type (the quote's cost, which the row gets in this run),
+// blank when none is selected or no selected quote has a cost yet (blank is not zero: a $0 cost made a 100% margin)
+acqCost = null;
+for each  q in acqSel
+{
+	qc = ifnull(q.get("Vendor_Cost"),"").toString();
+	if(qc != "")
+	{
+		if(acqCost == null)
+		{
+			acqCost = 0.0;
+		}
+		acqCost = acqCost + qc.toDecimal();
+	}
+}
+mapCost = null;
+for each  q in mapSel
+{
+	qc = ifnull(q.get("Mapping_Vendor_Cost"),"").toString();
+	if(qc != "")
+	{
+		if(mapCost == null)
+		{
+			mapCost = 0.0;
+		}
+		mapCost = mapCost + qc.toDecimal();
+	}
+}
+if(ifnull(acqCost,"").toString() != ifnull(rec.get("Total_Vendor_Costs"),"").toString())
+{
+	if(acqCost == null || rec.get("Total_Vendor_Costs") == null || acqCost != rec.get("Total_Vendor_Costs").toDecimal())
+	{
+		vupd.put("Total_Vendor_Costs",acqCost);
+	}
+}
+if(ifnull(mapCost,"").toString() != ifnull(rec.get("Select_Mapping_Cost"),"").toString())
+{
+	if(mapCost == null || rec.get("Select_Mapping_Cost") == null || mapCost != rec.get("Select_Mapping_Cost").toDecimal())
+	{
+		vupd.put("Select_Mapping_Cost",mapCost);
+	}
+}
+// Dec 9: the selected vendors' names (Acquisition Vendor, Mapping Vendor) and the awarded project's number (DVT Project Number),
+// as the DV Proposals screen's Proposal Summary shows them
+acqV = acqNames.toString(", ");
+mapV = mapNames.toString(", ");
+if(acqV != ifnull(rec.get("Acquisition_Vendor"),"").toString())
+{
+	if(acqV == "")
+	{
+		vupd.put("Acquisition_Vendor",null);
+	}
+	else
+	{
+		vupd.put("Acquisition_Vendor",acqV);
+	}
+}
+if(mapV != ifnull(rec.get("Mapping_Vendor"),"").toString())
+{
+	if(mapV == "")
+	{
+		vupd.put("Mapping_Vendor",null);
+	}
+	else
+	{
+		vupd.put("Mapping_Vendor",mapV);
+	}
+}
+projNum = "";
+if(rec.get("Project") != null)
+{
+	pjr = zoho.crm.getRecordById("Project",rec.get("Project").get("id").toLong());
+	projNum = ifnull(pjr.get("Project_number"),"").toString();
+}
+if(projNum != ifnull(rec.get("DVT_Project_Number"),"").toString())
+{
+	if(projNum == "")
+	{
+		vupd.put("DVT_Project_Number",null);
+	}
+	else
+	{
+		vupd.put("DVT_Project_Number",projNum);
+	}
+}
+// 6. every update of the version itself in one updateRecord, without the trigger (as today)
+if(vupd.size() > 0)
+{
+	vr = zoho.crm.updateRecord("Scope_Versions",versionId.toLong(),vupd);
+	info vr;
+}
+// 1. the deal's scope row mirrors the version. Dec 9: the row has the DV Proposals screen's Proposal Summary and Versions columns:
+// Version ID, Title, Total, $/Acre and $/Linear Mile (formulas on the row), Mapping Acres, Linear Miles and Width, Proposal
+// Deliverables, Acquisition Platform, Sensor Technology, Version Status, the three dates, Acq Cost, Mapping Cost, Contribution
+// Margin, CM %, Acquisition / Mapping Vendor and DVT Project Number (Flight Acres, GSD, LiDAR PPSM, Is Linear left the row)
+if(dealId != "")
+{
+	rm = Map();
+	rm.put("Proposal_Title",ifnull(rec.get("Title"),vupd.get("Title")));
+	rm.put("Proposal_Total",rec.get("Value"));
+	rm.put("Version_Status",vs);
+	// the version as saved by this run (its update above, or as it was)
+	fin = Map();
+	for each  fk in {"Date_of_Proposal","Due_Date","Proposal_Sent_Date","Total_Vendor_Costs","Select_Mapping_Cost","Acquisition_Vendor","Mapping_Vendor","DVT_Project_Number"}
+	{
+		if(vupd.containsKey(fk))
+		{
+			fin.put(fk,vupd.get(fk));
+		}
+		else
+		{
+			fin.put(fk,rec.get(fk));
+		}
+	}
+	rm.put("Mapping_Acres",rec.get("Mapping_Acres"));
+	rm.put("Linear_Miles",rec.get("Linear_Miles"));
+	rm.put("Linear_Width_ft",rec.get("Linear_Width_ft"));
+	rm.put("Proposal_Deliverables",rec.get("Proposal_Deliverables"));
+	rm.put("Acquisition_Platform",rec.get("Acquisition_Platform"));
+	rm.put("Sensor_Technology",rec.get("Sensor_Technology"));
+	rm.put("Date_of_Proposal",fin.get("Date_of_Proposal"));
+	rm.put("Due_Date",fin.get("Due_Date"));
+	rm.put("Proposal_Sent_Date",fin.get("Proposal_Sent_Date"));
+	aC = fin.get("Total_Vendor_Costs");
+	mC = fin.get("Select_Mapping_Cost");
+	rm.put("Acq_Cost",aC);
+	rm.put("Mapping_Cost",mC);
+	// Contribution Margin = Proposal Total - (Acq Cost + Mapping Cost), CM % = margin / total, as the DV Proposals screen works them out
+	// (blank until a selected quote has a cost)
+	price = rec.get("Value");
+	if(price != null && (aC != null || mC != null))
+	{
+		cmD = price.toDecimal() - ifnull(aC,0).toDecimal() - ifnull(mC,0).toDecimal();
+		rm.put("Contribution_Margin",cmD.round(2));
+		if(price.toDecimal() != 0)
+		{
+			rm.put("CM_Percent",(cmD / price.toDecimal() * 100).round(2));
+		}
+		else
+		{
+			rm.put("CM_Percent",null);
+		}
+	}
+	else
+	{
+		rm.put("Contribution_Margin",null);
+		rm.put("CM_Percent",null);
+	}
+	rm.put("Acquisition_Vendor",fin.get("Acquisition_Vendor"));
+	rm.put("Mapping_Vendor",fin.get("Mapping_Vendor"));
+	rm.put("DVT_Project_Number",fin.get("DVT_Project_Number"));
+	for each  attempt in {1,2}
+	{
+		stage = ifnull(deal.get("Stage"),"");
+		myRow = null;
+		for each  r in rows
+		{
+			if(r.get("P_Version") != null)
+			{
+				if(r.get("P_Version").get("id").toString() == versionId)
+				{
+					myRow = r;
+				}
+			}
+		}
+		du = Map();
 		newList = List();
-		changed = false;
 		if(myRow == null)
 		{
-			// version created on its own -> add it to the proposal table
-			rm.put("Version_Status",verToRow.get(vs));
-			rm.put("P_Version",versionId);
+			nrow = Map();
+			for each  k in rm.keys()
+			{
+				nrow.put(k,rm.get(k));
+			}
+			nrow.put("P_Version",versionId);
 			for each  r in rows
 			{
 				newList.add({"id":r.get("id")});
 			}
-			newList.add(rm);
-			changed = true;
+			newList.add(nrow);
+			du.put("Proposal_Services_Scope",newList);
 		}
 		else
 		{
-			// keep the row's own pipeline status (e.g. Open/HIGH) when it already means the same version status
-			rs = ifnull(myRow.get("Version_Status"),"");
-			mapped = "Open";
-			if(rowToVer.containsKey(rs))
-			{
-				mapped = rowToVer.get(rs);
-			}
-			if(mapped != vs)
-			{
-				rm.put("Version_Status",verToRow.get(vs));
-			}
+			// numbers compare as decimals, blanks as ""
 			ch = Map();
 			ch.put("id",myRow.get("id"));
 			for each  k in rm.keys()
@@ -117,12 +871,22 @@ void automation.sync_vendor_quotes(String versionId)
 					ch.put(k,rm.get(k));
 				}
 			}
+			rsRaw = ifnull(myRow.get("Version_Status"),"");
+			rs = rsRaw;
+			if(verLegacy.containsKey(rsRaw))
+			{
+				rs = verLegacy.get(rsRaw);
+			}
+			// on a DVT Won proposal a row marked Awarded is how Award reaches this version (the deal's script copies it): kept
+			if(stage == "DVT Won" && rs == "Awarded" && vs != "Awarded")
+			{
+				ch.remove("Version_Status");
+			}
 			if(ch.size() > 1)
 			{
-				changed = true;
 				for each  r in rows
 				{
-					if(r.get("id") == myRow.get("id"))
+					if(r.get("id").toString() == myRow.get("id").toString())
 					{
 						newList.add(ch);
 					}
@@ -131,283 +895,35 @@ void automation.sync_vendor_quotes(String versionId)
 						newList.add({"id":r.get("id")});
 					}
 				}
+				du.put("Proposal_Services_Scope",newList);
 			}
 		}
-		if(changed)
+		// the first Proposal Sent Date makes the opportunity Open
+		if(vs == "Submitted" && stage == "Preparing Proposal")
 		{
-			du = zoho.crm.updateRecord("Deals",dealId.toLong(),{"Proposal_Services_Scope":newList},{"trigger":{"workflow"}});
-			info du;
+			du.put("Stage","Open");
 		}
-	}
-	// ---------- 2. quote rows -> Vendor Quotes ----------
-	acres = ifnull(rec.get("Mapping_Acres"),0).toDecimal();
-	existing = zoho.crm.searchRecords("Vendor_Quotes","(Scope_Version:equals:" + versionId + ")");
-	vqById = Map();
-	vqByRow = Map();
-	for each  e in existing
-	{
-		vqById.put(e.get("id").toString(),e);
-		if(e.get("Subform_Row_ID") != null)
+		if(du.size() == 0)
 		{
-			vqByRow.put(e.get("Subform_Row_ID").toString(),e.get("id").toString());
+			break;
 		}
-	}
-	seen = List();
-	acqSel = List();
-	mapSel = List();
-	acqOut = List();
-	mapOut = List();
-	acqChanged = false;
-	mapChanged = false;
-	for each  kind in {"Acquisition","Mapping"}
-	{
-		if(kind == "Acquisition")
+		if(attempt == 1)
 		{
-			qrows = ifnull(rec.get("Acquisition_Vendor_Quotes"),List());
-			lk = "Acq_Quote_ID";
+			// something to write: the subform is saved whole (a row left out is deleted), so work from the deal as saved now
+			curDeal = zoho.crm.getRecordById("Deals",dealId.toLong());
+			if(curDeal.get("id") == null)
+			{
+				break;
+			}
+			deal = curDeal;
+			rows = ifnull(curDeal.get("Proposal_Services_Scope"),List());
 		}
 		else
 		{
-			qrows = ifnull(rec.get("Mapping_Quotes"),List());
-			lk = "Map_Quote_ID";
-		}
-		for each  r in qrows
-		{
-			rowId = r.get("id").toString();
-			out = {"id":r.get("id")};
-			m = Map();
-			m.put("Quote_Type",kind);
-			m.put("Proposal",ifnull(dealId,""));
-			m.put("Scope_Version",versionId);
-			m.put("Proposal_Version_ID",vname);
-			m.put("Subform_Row_ID",rowId);
-			m.put("Sync_Status","Active");
-			m.put("Mapping_Acres",acres);
-			m.put("Comments",r.get("Comments"));
-			if(kind == "Acquisition")
-			{
-				vendor = r.get("Acquisition_Vendor");
-				sel = ifnull(r.get("Is_Selected_Vendor"),false);
-				m.put("Vendor_Cost",r.get("Vendor_Cost"));
-				m.put("Frame_Count",r.get("Vendor_Frame_Count"));
-				sn = r.get("Acquisition_Sensor_Name");
-				if(sn != null)
-				{
-					m.put("Acquisition_Sensor",sn.get("id").toString());
-				}
-				else
-				{
-					m.put("Acquisition_Sensor","");
-				}
-				if(sel)
-				{
-					acqSel.add(r);
-				}
-			}
-			else
-			{
-				vendor = r.get("Mapping_Vendor_Name");
-				sel = ifnull(r.get("Is_Selected_Mapping_Vendor"),false);
-				cost = r.get("Mapping_Vendor_Cost");
-				m.put("Vendor_Cost",cost);
-				d = ifnull(r.get("Est_Project_Days"),"").toString();
-				if(d.isNumber())
-				{
-					m.put("Est_Project_Days",d.toDecimal().round(0).toLong());
-				}
-				// Cost/Acre from the version's Mapping Acres
-				if(cost != null && acres > 0)
-				{
-					ca = (cost.toDecimal() / acres).round(2);
-					if(ifnull(r.get("Cost_Acre1"),"").toString() == "" || r.get("Cost_Acre1").toDecimal() != ca)
-					{
-						out.put("Cost_Acre1",ca);
-						mapChanged = true;
-					}
-				}
-				if(sel)
-				{
-					mapSel.add(r);
-				}
-			}
-			m.put("Is_Selected_Vendor",sel);
-			vn = "Vendor TBD";
-			if(vendor != null)
-			{
-				vn = vendor.get("name");
-				m.put("Vendor",vendor.get("id").toString());
-			}
-			else
-			{
-				m.put("Vendor","");
-			}
-			nm = vname + " | " + kind + " | " + vn;
-			if(nm.length() > 120)
-			{
-				nm = nm.subString(0,120);
-			}
-			newName = nm;
-			if(sel)
-			{
-				m.put("Quote_Status","Selected");
-			}
-			// find the Vendor Quote for this row
-			vqId = "";
-			if(r.get(lk) != null)
-			{
-				vqId = r.get(lk).get("id").toString();
-			}
-			if(vqId == "" && vqByRow.containsKey(rowId))
-			{
-				vqId = vqByRow.get(rowId);
-			}
-			if(vqId != "" && vqById.containsKey(vqId))
-			{
-				ex = vqById.get(vqId);
-				ch = Map();
-				for each  k in m.keys()
-				{
-					a = ifnull(m.get(k),"").toString();
-					ev = ex.get(k);
-					b = ifnull(ev,"").toString();
-					if(b.contains("\"id\""))
-					{
-						b = ev.get("id").toString();
-					}
-					if(a.isNumber() && b.isNumber())
-					{
-						if(a.toDecimal() != b.toDecimal())
-						{
-							ch.put(k,m.get(k));
-						}
-					}
-					else if(a != b)
-					{
-						ch.put(k,m.get(k));
-					}
-				}
-				if(ch.size() > 0)
-				{
-					for each  k in ch.keys()
-					{
-						if(ch.get(k) == "")
-						{
-							ch.put(k,null);
-						}
-					}
-					zoho.crm.updateRecord("Vendor_Quotes",vqId.toLong(),ch);
-				}
-			}
-			else
-			{
-				if(m.get("Vendor") == "")
-				{
-					m.remove("Vendor");
-				}
-				if(m.get("Acquisition_Sensor") == "")
-				{
-					m.remove("Acquisition_Sensor");
-				}
-				if(m.get("Proposal") == "")
-				{
-					m.remove("Proposal");
-				}
-				if(!sel)
-				{
-					m.put("Quote_Status","Quotes Received");
-				}
-				// placeholder name: assign_unique_id replaces it with the AQ / MQ number (the Quote ID)
-			m.put("Name",newName);
-			cr = zoho.crm.createRecord("Vendor_Quotes",m);
-				info cr;
-				if(cr.get("id") != null)
-				{
-					vqId = cr.get("id").toString();
-				automation.assign_unique_id("Vendor_Quotes",vqId);
-				}
-			}
-			if(vqId != "")
-			{
-				seen.add(vqId);
-				cur = "";
-				if(r.get(lk) != null)
-				{
-					cur = r.get(lk).get("id").toString();
-				}
-				if(cur != vqId)
-				{
-					out.put(lk,vqId);
-					if(kind == "Acquisition")
-					{
-						acqChanged = true;
-					}
-					else
-					{
-						mapChanged = true;
-					}
-				}
-			}
-			if(kind == "Acquisition")
-			{
-				acqOut.add(out);
-			}
-			else
-			{
-				mapOut.add(out);
-			}
+			// with the workflow trigger, as today: the deal's script then checks the rows (they match, so it writes nothing back)
+			du2 = zoho.crm.updateRecord("Deals",dealId.toLong(),du,{"trigger":{"workflow"}});
+			info du2;
 		}
 	}
-	for each  k in vqById.keys()
-	{
-		if(!seen.contains(k) && ifnull(vqById.get(k).get("Sync_Status"),"") != "Removed from Version")
-		{
-			zoho.crm.updateRecord("Vendor_Quotes",k.toLong(),{"Sync_Status":"Removed from Version"});
-		}
-	}
-	if(acqChanged)
-	{
-		vupd.put("Acquisition_Vendor_Quotes",acqOut);
-	}
-	if(mapChanged)
-	{
-		vupd.put("Mapping_Quotes",mapOut);
-	}
-	// ---------- 3. selected cost roll-up ----------
-	acqCost = null;
-	if(acqSel.size() > 0)
-	{
-		acqCost = 0.0;
-		for each  q in acqSel
-		{
-			acqCost = acqCost + ifnull(q.get("Vendor_Cost"),0).toDecimal();
-		}
-	}
-	mapCost = null;
-	if(mapSel.size() > 0)
-	{
-		mapCost = 0.0;
-		for each  q in mapSel
-		{
-			mapCost = mapCost + ifnull(q.get("Mapping_Vendor_Cost"),0).toDecimal();
-		}
-	}
-	if(ifnull(acqCost,"").toString() != ifnull(rec.get("Total_Vendor_Costs"),"").toString())
-	{
-		if(acqCost == null || rec.get("Total_Vendor_Costs") == null || acqCost != rec.get("Total_Vendor_Costs").toDecimal())
-		{
-			vupd.put("Total_Vendor_Costs",acqCost);
-		}
-	}
-	if(ifnull(mapCost,"").toString() != ifnull(rec.get("Select_Mapping_Cost"),"").toString())
-	{
-		if(mapCost == null || rec.get("Select_Mapping_Cost") == null || mapCost != rec.get("Select_Mapping_Cost").toDecimal())
-		{
-			vupd.put("Select_Mapping_Cost",mapCost);
-		}
-	}
-	if(vupd.size() > 0)
-	{
-		vr = zoho.crm.updateRecord("Scope_Versions",versionId.toLong(),vupd);
-		info vr;
-	}
+}
 }

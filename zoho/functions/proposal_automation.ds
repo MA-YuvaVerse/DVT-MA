@@ -1,86 +1,338 @@
 void automation.proposal_automation(String dealId)
 {
-	// Proposals (Deals) create/edit.
-	// Proposal ID, one Scope/Version record per scope row (Name = ProposalID.n, linked via the row's Version ID lookup),
-	// row -> version sync, Open > 45 days probability rule,
-	// and on DVT Won: Open versions -> Not Selected, Final Proposal Value + one Project per Selected version.
-	deal = zoho.crm.getRecordById("Deals",dealId.toLong());
-	if(deal.get("id") == null)
+// Proposals (Deals) create/edit: Proposal ID, one Scope/Version per scope row (ProposalID.n), the version -> row mirror,
+// Open > 45 days probability rule; a closed proposal closes its open versions (Declined or Withdrawn);
+// on DVT Won: Final Proposal Value = sum of the Awarded versions' value, one Project per Awarded version.
+// The version record is the master copy. A row is copied to its version only when the row has no version yet, or when
+// the row says Awarded and its version is not (that is how Award reaches the version). Any other difference is
+// corrected on the ROW from the version, never the other way.
+deal = zoho.crm.getRecordById("Deals",dealId.toLong());
+if(deal.get("id") == null)
+{
+	return;
+}
+today = zoho.currentdate;
+upd = Map();
+// Dec 8: LAT/LONG without a city list module (Michael wants Zoho's own modules). Filled only while BOTH are blank, from City + State:
+// 1) the client's own location in that City and State, 2) any company location in that City and State, 3) Zoho's map lookup,
+// kept only when Zoho finds that same City and State. Other proposals are not used: one moved on Zoho's Deal page keeps its old
+// LAT/LONG and would pass the wrong place on. The DVT Proposal screen blanks LAT/LONG when City or State really changes (or sends
+// a picked location's own), so a moved proposal is filled again; a coordinate typed on Zoho's Deal page, even one alone, is kept.
+// The fill is written on its own, after reading the proposal again, only if it still has this City and State and no LAT/LONG.
+// Zoho has no locked save: if the proposal moved in the moment between that read and the write, the fill is taken back and the
+// next run fills the new place. Any error here only leaves LAT/LONG blank: the Proposal ID and the rest of this run go on.
+cty = ifnull(deal.get("Opportunity_City"),"").trim();
+st = ifnull(deal.get("Opportunity_State"),"");
+bare = st.remove(" (United States)");
+if(cty != "" && st != "" && deal.get("LAT") == null && deal.get("LONG") == null)
+{
+	try 
 	{
-		return;
-	}
-	today = zoho.currentdate;
-	upd = Map();
-	// ---------- Proposal ID (YY + 5 digits) ----------
-	pid = ifnull(deal.get("Proposal_ID"),"");
-	if(pid == "")
-	{
-		yy = today.toString("yy");
-		maxn = 0;
-		for each  pg in {1,2,3,4,5}
+		nlat = null;
+		nlon = null;
+		ckey = cty.replaceAll("[(),]","");
+		if(deal.get("Account_Name") != null)
 		{
-			res = zoho.crm.searchRecords("Deals","(Proposal_ID:starts_with:" + yy + ")",pg,200);
-			for each  d in res
+			// the related list, not search: a location added a minute ago is found too
+			locs = zoho.crm.getRelatedRecords("Related_Locations","Accounts",deal.get("Account_Name").get("id").toLong());
+			for each  lr in locs
 			{
-				s = ifnull(d.get("Proposal_ID"),"");
-				if(s.length() == 7 && s.isNumber())
+				if(nlat == null && lr.get("Address_Coordinates_Latitude1") != null && lr.get("Address_Coordinates_Longitude1") != null && ifnull(lr.get("Address_City"),"").trim().equalsIgnoreCase(cty) && ifnull(lr.get("Address_State_Province"),"").remove(" (United States)").equalsIgnoreCase(bare))
 				{
-					n = s.subString(2).toLong();
-					if(n > maxn)
+					clat = lr.get("Address_Coordinates_Latitude1").toString().toDecimal();
+					clon = lr.get("Address_Coordinates_Longitude1").toString().toDecimal();
+					if(clat >= -90 && clat <= 90 && clon >= -180 && clon <= 180 && (clat != 0 || clon != 0))
 					{
-						maxn = n;
+						nlat = clat.round(6);
+						nlon = clon.round(6);
 					}
 				}
 			}
-			if(res.size() < 200)
+		}
+		if(nlat == null)
+		{
+			lm = zoho.crm.searchRecords("Vendor_Locations","(Address_City:equals:" + ckey + ")");
+			for each  lr in lm
 			{
-				break;
+				if(nlat == null && lr.get("Address_Coordinates_Latitude1") != null && lr.get("Address_Coordinates_Longitude1") != null && ifnull(lr.get("Address_City"),"").trim().equalsIgnoreCase(cty) && ifnull(lr.get("Address_State_Province"),"").remove(" (United States)").equalsIgnoreCase(bare))
+				{
+					clat = lr.get("Address_Coordinates_Latitude1").toString().toDecimal();
+					clon = lr.get("Address_Coordinates_Longitude1").toString().toDecimal();
+					if(clat >= -90 && clat <= 90 && clon >= -180 && clon <= 180 && (clat != 0 || clon != 0))
+					{
+						nlat = clat.round(6);
+						nlon = clon.round(6);
+					}
+				}
 			}
 		}
-		pid = yy + (maxn + 1).toString().leftPad(5).replaceAll(" ","0");
-		upd.put("Proposal_ID",pid);
-	}
-	// row Version Status -> version Status
-	rowToVer = {"Open":"Open","Selected":"Selected","Not Selected":"Not Selected","Cancelled":"Cancelled","Abandoned":"Abandoned","DVT Won":"Selected"};
-	stage = ifnull(deal.get("Stage"),"");
-	// ---------- existing versions of this proposal ----------
-	verById = Map();
-	maxv = 0;
-	vers = zoho.crm.searchRecords("Scope_Versions","(Proposal_Name:equals:" + dealId + ")");
-	for each  v in vers
-	{
-		verById.put(v.get("id").toString(),v);
-		nm = ifnull(v.get("Name"),"");
-		if(nm.startsWith(pid + "."))
+		if(nlat == null)
 		{
-			sfx = nm.subString(pid.length() + 1);
-			if(sfx.isNumber() && sfx.toLong() > maxv)
+			// 3) a city nobody has used yet: Zoho's own map lookup (city centre). Kept only when Zoho finds that same City and State
+			// (an unknown city otherwise comes back as the middle of the State).
+			gres = zoho.map.geoCode(cty + ", " + bare + ", United States");
+			gcity = ifnull(gres.get("city"),"").toString().trim();
+			glabel = ifnull(gres.get("label"),"").toString().toLowerCase();
+			if(gres.get("status") == "success" && gres.get("lat") != null && gres.get("lon") != null && (gcity.equalsIgnoreCase(cty) || glabel.startsWith(cty.toLowerCase() + ",")) && ifnull(gres.get("state"),"").toString().equalsIgnoreCase(bare))
+			{
+				clat = gres.get("lat").toString().toDecimal();
+				clon = gres.get("lon").toString().toDecimal();
+				if(clat >= -90 && clat <= 90 && clon >= -180 && clon <= 180 && (clat != 0 || clon != 0))
+				{
+					nlat = clat.round(6);
+					nlon = clon.round(6);
+				}
+			}
+		}
+		chk = zoho.crm.getRecordById("Deals",dealId.toLong());
+		same = ifnull(chk.get("Opportunity_City"),"").trim().equalsIgnoreCase(cty) && ifnull(chk.get("Opportunity_State"),"") == st;
+		if(nlat != null && nlon != null && same && chk.get("LAT") == null && chk.get("LONG") == null)
+		{
+			llr = zoho.crm.updateRecord("Deals",dealId.toLong(),{"LAT":nlat,"LONG":nlon});
+			info llr;
+			deal.put("LAT",nlat);
+			deal.put("LONG",nlon);
+			// moved in the moment between the read and the write: take the fill back; that save's own run fills the new place
+			chk2 = zoho.crm.getRecordById("Deals",dealId.toLong());
+			if(!(ifnull(chk2.get("Opportunity_City"),"").trim().equalsIgnoreCase(cty) && ifnull(chk2.get("Opportunity_State"),"") == st) && chk2.get("LAT") != null && chk2.get("LONG") != null && chk2.get("LAT").toString().toDecimal().round(6) == nlat && chk2.get("LONG").toString().toDecimal().round(6) == nlon)
+			{
+				zoho.crm.updateRecord("Deals",dealId.toLong(),{"LAT":null,"LONG":null},{"trigger":{"workflow"}});
+				deal.put("LAT",null);
+				deal.put("LONG",null);
+			}
+		}
+		else if(same && chk.get("LAT") != null && chk.get("LONG") != null)
+		{
+			// filled meanwhile (another run, or a picked location): a project made below copies those
+			deal.put("LAT",chk.get("LAT"));
+			deal.put("LONG",chk.get("LONG"));
+		}
+	}
+	catch (e)
+	{
+		info "LAT/LONG: " + e;
+	}
+}
+pid = ifnull(deal.get("Proposal_ID"),"");
+if(pid == "")
+{
+	yy = today.toString("yy");
+	maxn = 0;
+	for each  pg in {1,2,3,4,5}
+	{
+		res = zoho.crm.searchRecords("Deals","(Proposal_ID:starts_with:" + yy + ")",pg,200);
+		for each  d in res
+		{
+			s = ifnull(d.get("Proposal_ID"),"");
+			if(s.length() == 7 && s.isNumber())
+			{
+				n = s.subString(2).toLong();
+				if(n > maxn)
+				{
+					maxn = n;
+				}
+			}
+		}
+		if(res.size() < 200)
+		{
+			break;
+		}
+	}
+	// Dec 10: a deleted proposal's number is never given out again. The last ID given out is kept in the org variable
+	// DVT_last_Proposal_ID (Setup > Developer Hub > Variables), and the next ID is above both it and every proposal there now
+	lastId = "";
+	try 
+	{
+		lastId = ifnull(zoho.crm.getOrgVariable("DVT_last_Proposal_ID"),"").toString().trim();
+	}
+	catch (e)
+	{
+		info "last Proposal ID: " + e;
+	}
+	if(lastId.length() == 7 && lastId.isNumber() && lastId.startsWith(yy))
+	{
+		if(lastId.subString(2).toLong() > maxn)
+		{
+			maxn = lastId.subString(2).toLong();
+		}
+	}
+	// the ID is saved first, on its own: Proposal ID is unique in Zoho, so a number another proposal took a second ago is
+	// refused and the next one is tried (before, it went out with the other changes at the end and a refusal lost them all)
+	for each  attempt in {1,2,3,4,5}
+	{
+		maxn = maxn + 1;
+		tryId = yy + maxn.toString().leftPad(5).replaceAll(" ","0");
+		idr = zoho.crm.updateRecord("Deals",dealId.toLong(),{"Proposal_ID":tryId});
+		if(idr.get("id") != null)
+		{
+			pid = tryId;
+			break;
+		}
+		info "Proposal ID " + tryId + ": " + idr;
+	}
+	if(pid == "")
+	{
+		// no number could be saved: nothing is named after it now; the next save of the proposal tries again
+		return;
+	}
+	deal.put("Proposal_ID",pid);
+	try 
+	{
+		// only ever raised: two proposals made together must not put it back down
+		cur = ifnull(zoho.crm.getOrgVariable("DVT_last_Proposal_ID"),"").toString().trim();
+		if(!(cur.length() == 7 && cur.isNumber() && cur.startsWith(yy) && cur.toLong() >= pid.toLong()))
+		{
+			sv = zoho.crm.invokeConnector("crm.set",{"apiname":"DVT_last_Proposal_ID","value":pid});
+			info sv;
+		}
+	}
+	catch (e)
+	{
+		info "last Proposal ID not kept: " + e;
+	}
+}
+// legacy Version Status values are translated when read, never written
+verLegacy = {"Open":"Preparing Proposal","Selected":"Awarded","DVT Won":"Awarded","Not Selected":"Declined","Cancelled":"Withdrawn","Abandoned":"Withdrawn"};
+stage = ifnull(deal.get("Stage"),"");
+// a closed proposal closes its open versions: DVT Won, Client Lost, Client Won/DVT Lost -> Declined; Abandoned, Cancelled -> Withdrawn
+closeTo = "";
+if(stage == "DVT Won" || stage == "Client Lost" || stage == "Client Won/DVT Lost")
+{
+	closeTo = "Declined";
+}
+else if(stage == "Abandoned" || stage == "Cancelled")
+{
+	closeTo = "Withdrawn";
+}
+// a version made from a row: Version Request Date = the later of Proposal Request Date and today, Due Date = 2 days after
+reqDate = today;
+prd = ifnull(deal.get("Proposal_Request_Date"),"").toString();
+if(prd.length() >= 10)
+{
+	prdDate = prd.subString(0,10).toDate("yyyy-MM-dd");
+	if(today.daysBetween(prdDate) > 0)
+	{
+		reqDate = prdDate;
+	}
+}
+verById = Map();
+vers = zoho.crm.searchRecords("Scope_Versions","(Proposal_Name:equals:" + dealId + ")");
+for each  v in vers
+{
+	verById.put(v.get("id").toString(),v);
+}
+rows = ifnull(deal.get("Proposal_Services_Scope"),List());
+// search-index lag: a version made a second ago may be missing from the search, so a row's linked version is loaded
+// by id before it is taken as missing (never a second version because the search missed the first)
+fresh = List();
+for each  r in rows
+{
+	if(r.get("P_Version") != null)
+	{
+		lid = r.get("P_Version").get("id").toString();
+		if(!verById.containsKey(lid))
+		{
+			x = zoho.crm.getRecordById("Scope_Versions",lid.toLong());
+			if(x.get("id") != null)
+			{
+				xd = x.get("Proposal_Name");
+				if(xd == null)
+				{
+					verById.put(lid,x);
+					fresh.add(lid);
+				}
+				else if(xd.get("id").toString() == dealId)
+				{
+					verById.put(lid,x);
+					fresh.add(lid);
+				}
+			}
+		}
+	}
+}
+// DVT Won with no Awarded version (a save the validation rule did not see): nothing is declined and no value written
+hasAward = false;
+for each  r in rows
+{
+	ra = ifnull(r.get("Version_Status"),"");
+	if(ra == "Awarded" || ra == "Selected" || ra == "DVT Won")
+	{
+		hasAward = true;
+	}
+}
+for each  k in verById.keys()
+{
+	ka = ifnull(verById.get(k).get("Status"),"");
+	if(ka == "Awarded" || ka == "Selected" || ka == "DVT Won")
+	{
+		hasAward = true;
+	}
+}
+if(stage == "DVT Won" && !hasAward)
+{
+	closeTo = "";
+}
+// numbering (as today): the highest ProposalID.n, also read from the rows' version names (a version numbered a moment ago)
+maxv = 0;
+names = List();
+for each  k in verById.keys()
+{
+	names.add(ifnull(verById.get(k).get("Name"),"").toString());
+}
+for each  r in rows
+{
+	if(r.get("P_Version") != null)
+	{
+		names.add(ifnull(r.get("P_Version").get("name"),"").toString());
+	}
+}
+for each  nm in names
+{
+	if(nm.startsWith(pid + "."))
+	{
+		sfx = nm.subString(pid.length() + 1);
+		if(sfx.isNumber())
+		{
+			if(sfx.toLong() > maxv)
 			{
 				maxv = sfx.toLong();
 			}
 		}
 	}
-	rows = ifnull(deal.get("Proposal_Services_Scope"),List());
-	newRows = List();
-	rowsChanged = false;
-	selTotal = 0.0;
-	selRows = List();
-	for each  r in rows
+}
+rowCh = Map();
+rowsChanged = false;
+verCh = Map();
+award = Map();
+linked = List();
+for each  r in rows
+{
+	rid = r.get("id").toString();
+	nr = Map();
+	nr.put("id",r.get("id"));
+	rsRaw = ifnull(r.get("Version_Status"),"");
+	rs = rsRaw;
+	if(verLegacy.containsKey(rsRaw))
 	{
-		nr = Map();
-		nr.put("id",r.get("id"));
-		rs = ifnull(r.get("Version_Status"),"");
-		vs = "Open";
-		if(rowToVer.containsKey(rs))
+		rs = verLegacy.get(rsRaw);
+	}
+	vid = "";
+	if(r.get("P_Version") != null)
+	{
+		vid = r.get("P_Version").get("id").toString();
+	}
+	ver = null;
+	if(vid == "" || !verById.containsKey(vid))
+	{
+		// (a) a row with no version yet (added on Zoho's Deal page): its version is made from the row, as today
+		vs = rs;
+		if(vs == "")
 		{
-			vs = rowToVer.get(rs);
+			vs = "Preparing Proposal";
 		}
-		// proposal closed as DVT Won: versions still Open become Not Selected
-		if(stage == "DVT Won" && vs == "Open")
+		if(closeTo != "" && (vs == "Preparing Proposal" || vs == "Submitted"))
 		{
-			vs = "Not Selected";
-			nr.put("Version_Status","Not Selected");
-			rowsChanged = true;
+			vs = closeTo;
 		}
 		title = ifnull(r.get("Proposal_Title"),"");
 		if(title == "")
@@ -91,132 +343,307 @@ void automation.proposal_automation(String dealId)
 		dm.put("Title",title);
 		dm.put("Status",vs);
 		dm.put("Value",r.get("Proposal_Total"));
-		dm.put("Project_Type",r.get("Project_Type"));
-		dm.put("Project_Deliverables",r.get("Project_Deliverables"));
-		dm.put("Sensor_Type",r.get("Type"));
 		dm.put("Mapping_Acres",r.get("Mapping_Acres"));
-		dm.put("Flight_Acres",r.get("Flight_Acres"));
-		if(r.get("GSD") != null)
+		dm.put("Linear_Miles",r.get("Linear_Miles"));
+		dm.put("Linear_Width_ft",r.get("Linear_Width_ft"));
+		// Dec 9: the row's Proposal Deliverables, Acquisition Platform and Sensor Technology (multi-select, as on the version)
+		for each  mk in {"Proposal_Deliverables","Acquisition_Platform","Sensor_Technology"}
 		{
-			dm.put("GSD",r.get("GSD").toString());
-		}
-		if(r.get("LiDAR_PPSM") != null)
-		{
-			dm.put("LiDAR_PPSM",r.get("LiDAR_PPSM").toDecimal().round(0).toLong());
-		}
-		vref = r.get("P_Version");
-		vid = "";
-		if(vref != null)
-		{
-			vid = vref.get("id").toString();
-		}
-		if(vid == "" || !verById.containsKey(vid))
-		{
-			// new scope row -> create its Scope/Version record (no workflow trigger, so no duplicate row is added back)
-			maxv = maxv + 1;
-			dm.put("Name",pid + "." + maxv);
-			dm.put("Proposal_Name",dealId);
-			dm.put("Date_of_Proposal",ifnull(deal.get("Proposal_Request_Date"),today));
-			dm.put("Project_City",deal.get("Opportunity_City"));
-			cr = zoho.crm.createRecord("Scope_Versions",dm);
-			info cr;
-			if(cr.get("id") != null)
+			if(r.get(mk) != null)
 			{
-				vid = cr.get("id").toString();
-				nr.put("P_Version",vid);
-				rowsChanged = true;
-				dm.put("id",vid);
-				verById.put(vid,dm);
+				dm.put(mk,r.get(mk));
 			}
+		}
+		maxv = maxv + 1;
+		dm.put("Name",pid + "." + maxv);
+		dm.put("Proposal_Name",dealId);
+		// the row's own dates when typed; else Version Request Date = reqDate, Due Date = 2 days after
+		rdop = ifnull(r.get("Date_of_Proposal"),"").toString();
+		if(rdop.length() >= 10)
+		{
+			dm.put("Date_of_Proposal",rdop.subString(0,10));
+			rdopDate = rdop.subString(0,10).toDate("yyyy-MM-dd");
 		}
 		else
 		{
-			ex = verById.get(vid);
-			if(!ifnull(ex.get("Name"),"").startsWith(pid + "."))
+			dm.put("Date_of_Proposal",reqDate.toString("yyyy-MM-dd"));
+			rdopDate = reqDate;
+		}
+		rdue = ifnull(r.get("Due_Date"),"").toString();
+		if(rdue.length() >= 10)
+		{
+			dm.put("Due_Date",rdue.subString(0,10));
+		}
+		else
+		{
+			dm.put("Due_Date",rdopDate.addDay(2).toString("yyyy-MM-dd"));
+		}
+		rsent = ifnull(r.get("Proposal_Sent_Date"),"").toString();
+		if(rsent.length() >= 10)
+		{
+			dm.put("Proposal_Sent_Date",rsent.subString(0,10));
+			if(vs == "Preparing Proposal")
 			{
-				maxv = maxv + 1;
-				dm.put("Name",pid + "." + maxv);
+				vs = "Submitted";
+				dm.put("Status",vs);
 			}
-			// update only what differs
-			ch = Map();
-			for each  k in dm.keys()
+		}
+		else if(vs == "Submitted")
+		{
+			// a row added as Submitted (already sent to the client) gets today as its Proposal Sent Date, as the version's script does
+			dm.put("Proposal_Sent_Date",today.toString("yyyy-MM-dd"));
+		}
+		// made without the workflow trigger, as today: this script links the row to it in its own deal update below
+		cr = zoho.crm.createRecord("Scope_Versions",dm);
+		info cr;
+		if(cr.get("id") != null)
+		{
+			vid = cr.get("id").toString();
+			nr.put("P_Version",vid);
+			rowsChanged = true;
+			dm.put("id",vid);
+			verById.put(vid,dm);
+			fresh.add(vid);
+			ver = dm;
+			// the first sent version makes the opportunity Open (in this script's own deal update below)
+			if(vs == "Submitted" && stage == "Preparing Proposal")
 			{
-				a = ifnull(dm.get(k),"").toString();
-				b = ifnull(ex.get(k),"").toString();
+				upd.put("Stage","Open");
+			}
+		}
+	}
+	else
+	{
+		ver = verById.get(vid);
+	}
+	// the versions the rows link to (a version with no row is closed further down)
+	if(vid != "")
+	{
+		linked.add(vid);
+	}
+	if(ver != null)
+	{
+		alive = true;
+		vs = "";
+		vc = Map();
+		rw = Map();
+		chRow = Map();
+		needName = false;
+		for each  attempt in {1,2}
+		{
+			vsRaw = ifnull(ver.get("Status"),"");
+			vs = vsRaw;
+			if(verLegacy.containsKey(vsRaw))
+			{
+				vs = verLegacy.get(vsRaw);
+			}
+			if(vs == "")
+			{
+				vs = "Preparing Proposal";
+			}
+			vc = Map();
+			if(rs == "Awarded" && vs != "Awarded")
+			{
+				// (b) a row marked Awarded (Award on the DV Proposals screen, or by hand on the Deal page) awards its version
+				vs = "Awarded";
+				vc.put("Status",vs);
+			}
+			else if(closeTo != "" && (vs == "Preparing Proposal" || vs == "Submitted"))
+			{
+				// the proposal is closed: this open version becomes Declined (DVT Won or lost) or Withdrawn (Abandoned, Cancelled)
+				vs = closeTo;
+				vc.put("Status",vs);
+			}
+			needName = false;
+			if(!ifnull(ver.get("Name"),"").toString().startsWith(pid + "."))
+			{
+				needName = true;
+			}
+			// the row mirrors its version. Dec 9: the row has the DV Proposals screen's Proposal Summary and Versions columns (Title, Total,
+			// acres, linear, the three lists, Status, dates, costs, margin, vendors, DVT Project Number); Flight Acres, GSD, LiDAR PPSM and
+			// Is Linear left the row (they are on the version and its quotes)
+			rw = Map();
+			rw.put("Proposal_Title",ver.get("Title"));
+			rw.put("Proposal_Total",ver.get("Value"));
+			rw.put("Version_Status",vs);
+			rw.put("Mapping_Acres",ver.get("Mapping_Acres"));
+			rw.put("Linear_Miles",ver.get("Linear_Miles"));
+			rw.put("Linear_Width_ft",ver.get("Linear_Width_ft"));
+			rw.put("Proposal_Deliverables",ver.get("Proposal_Deliverables"));
+			rw.put("Acquisition_Platform",ver.get("Acquisition_Platform"));
+			rw.put("Sensor_Technology",ver.get("Sensor_Technology"));
+			rw.put("Date_of_Proposal",ver.get("Date_of_Proposal"));
+			rw.put("Due_Date",ver.get("Due_Date"));
+			rw.put("Proposal_Sent_Date",ver.get("Proposal_Sent_Date"));
+			aC = ver.get("Total_Vendor_Costs");
+			mC = ver.get("Select_Mapping_Cost");
+			rw.put("Acq_Cost",aC);
+			rw.put("Mapping_Cost",mC);
+			// Contribution Margin = Proposal Total - (Acq Cost + Mapping Cost), CM % = margin / total (blank until a selected quote has a cost)
+			price = ver.get("Value");
+			if(price != null && (aC != null || mC != null))
+			{
+				cmD = price.toDecimal() - ifnull(aC,0).toDecimal() - ifnull(mC,0).toDecimal();
+				rw.put("Contribution_Margin",cmD.round(2));
+				if(price.toDecimal() != 0)
+				{
+					rw.put("CM_Percent",(cmD / price.toDecimal() * 100).round(2));
+				}
+				else
+				{
+					rw.put("CM_Percent",null);
+				}
+			}
+			else
+			{
+				rw.put("Contribution_Margin",null);
+				rw.put("CM_Percent",null);
+			}
+			rw.put("Acquisition_Vendor",ver.get("Acquisition_Vendor"));
+			rw.put("Mapping_Vendor",ver.get("Mapping_Vendor"));
+			rw.put("DVT_Project_Number",ver.get("DVT_Project_Number"));
+			// numbers compare as decimals, blanks as ""
+			chRow = Map();
+			for each  k in rw.keys()
+			{
+				a = ifnull(rw.get(k),"").toString();
+				b = ifnull(r.get(k),"").toString();
 				if(a.isNumber() && b.isNumber())
 				{
 					if(a.toDecimal() != b.toDecimal())
 					{
-						ch.put(k,dm.get(k));
+						chRow.put(k,rw.get(k));
 					}
 				}
 				else if(a != b)
 				{
-					ch.put(k,dm.get(k));
+					chRow.put(k,rw.get(k));
 				}
 			}
-			if(ch.size() > 0)
+			if(attempt == 1 && !fresh.contains(vid) && (vc.size() > 0 || needName || chRow.size() > 0))
 			{
-				zoho.crm.updateRecord("Scope_Versions",vid.toLong(),ch,{"trigger":{"workflow"}});
+				// something to write: decide on the version as saved now, not on the search copy
+				fresh.add(vid);
+				x = zoho.crm.getRecordById("Scope_Versions",vid.toLong());
+				if(x.get("id") == null)
+				{
+					alive = false;
+					break;
+				}
+				ver = x;
+				verById.put(vid,x);
+			}
+			else
+			{
+				break;
 			}
 		}
-		if(vs == "Selected")
+		if(alive)
 		{
-			selTotal = selTotal + ifnull(r.get("Proposal_Total"),0).toDecimal();
-			selRows.add({"row":r,"vid":vid});
-		}
-		newRows.add(nr);
-	}
-	// ---------- probability: stage settings give the %; Open for more than 45 days drops to 15% ----------
-	sent = deal.get("Proposal_Sent_Date");
-	if((stage == "Open" || stage == "Open/HIGH") && sent == null)
-	{
-		sent = today;
-		upd.put("Proposal_Sent_Date",today);
-	}
-	if(stage == "Open" && sent != null && sent.toDate().daysBetween(today) > 45)
-	{
-		if(ifnull(deal.get("Probability"),-1).toLong() != 15)
-		{
-			upd.put("Probability",15);
-		}
-	}
-	// ---------- closure: DVT Won ----------
-	if(stage == "DVT Won")
-	{
-		if(ifnull(deal.get("Final_Proposal_Value"),0).toDecimal() != selTotal)
-		{
-			upd.put("Final_Proposal_Value",selTotal);
-		}
-		client = deal.get("Account_Name");
-		clientName = "";
-		if(client != null)
-		{
-			clientName = client.get("name");
-		}
-		parent = deal.get("Parent_Project");
-		parentNum = "";
-		if(parent != null)
-		{
-			prec = zoho.crm.getRecordById("Project",parent.get("id").toLong());
-			parentNum = ifnull(prec.get("Project_number"),"");
-		}
-		prefix = today.toString("yyMM") + "18";
-		maxp = -1;
-		kidCount = -1;
-		for each  item in selRows
-		{
-			r = item.get("row");
-			vid = item.get("vid");
-			if(vid == "")
+			if(needName)
 			{
-				continue;
+				// numbering, not a row -> version copy: a linked version not named ProposalID.n gets the next number (as today)
+				maxv = maxv + 1;
+				vc.put("Name",pid + "." + maxv);
 			}
-			ver = zoho.crm.getRecordById("Scope_Versions",vid.toLong());
-			if(ver.get("Project") != null)
+			if(vc.size() > 0)
 			{
-				continue;
+				verCh.put(vid,vc);
 			}
+			if(chRow.size() > 0)
+			{
+				rowsChanged = true;
+				for each  k in chRow.keys()
+				{
+					nr.put(k,chRow.get(k));
+				}
+			}
+			if(vs == "Awarded" && !award.containsKey(vid))
+			{
+				award.put(vid,r);
+			}
+		}
+	}
+	rowCh.put(rid,nr);
+}
+if(stage == "DVT Won")
+{
+	// Final Proposal Value = the sum of the Awarded versions' Value (fallback: the row's Proposal Total)
+	selTotal = 0.0;
+	for each  vid in award.keys()
+	{
+		r = award.get(vid);
+		selTotal = selTotal + ifnull(ifnull(verById.get(vid).get("Value"),r.get("Proposal_Total")),0).toDecimal();
+	}
+	if(award.size() > 0 && ifnull(deal.get("Final_Proposal_Value"),0).toDecimal() != selTotal)
+	{
+		upd.put("Final_Proposal_Value",selTotal);
+	}
+	client = deal.get("Account_Name");
+	clientName = "";
+	if(client != null)
+	{
+		clientName = client.get("name");
+	}
+	parent = deal.get("Parent_Project");
+	parentNum = "";
+	if(parent != null)
+	{
+		prec = zoho.crm.getRecordById("Project",parent.get("id").toLong());
+		parentNum = ifnull(prec.get("Project_number"),"");
+	}
+	prefix = today.toString("yyMM") + "18";
+	maxp = -1;
+	kidCount = -1;
+	// project number suffix from the version's Acquisition Platform: the first of these the version has
+	platOrder = {"Fixed Wing/Manned Aircraft","Helicopter","UAV","Mobile/Vehicle","Terrestrial/Static","Existing Data","Other"};
+	platLetter = {"Fixed Wing/Manned Aircraft":"P","Helicopter":"P","UAV":"D","Mobile/Vehicle":"M","Terrestrial/Static":"S","Existing Data":"O","Other":"O"};
+	// Acquisition Method gets the list's display value (the bare letter is not a value of that list)
+	methodName = {"P":"P - Plane","D":"D - Drone","M":"M - Mobile","S":"S - Scanner","O":"O - Other"};
+	// one project per Awarded version that has none yet (as today)
+	for each  vid in award.keys()
+	{
+		r = award.get(vid);
+		ver = zoho.crm.getRecordById("Scope_Versions",vid.toLong());
+		if(ver.get("id") == null || ver.get("Project") != null)
+		{
+			continue;
+		}
+		// a project already made for this version but not linked to it yet is linked, never made a second time
+		known = zoho.crm.searchRecords("Project","(Proposal_Version:equals:" + vid + ")");
+		if(known.size() > 0)
+		{
+			pjId = known.get(0).get("id");
+			kn = ifnull(known.get(0).get("Project_number"),"").toString();
+			zoho.crm.updateRecord("Scope_Versions",vid.toLong(),{"Project":pjId,"DVT_Project_Number":kn});
+			krid = r.get("id").toString();
+			if(kn != "" && rowCh.containsKey(krid) && ifnull(r.get("DVT_Project_Number"),"").toString() != kn)
+			{
+				krow = rowCh.get(krid);
+				krow.put("DVT_Project_Number",kn);
+				rowCh.put(krid,krow);
+				rowsChanged = true;
+			}
+			if(deal.get("Linked_Project") == null && upd.get("Linked_Project") == null)
+			{
+				upd.put("Linked_Project",pjId);
+			}
+			continue;
+		}
+		plats = ifnull(ver.get("Acquisition_Platform"),List());
+		sfx = "";
+		// pf, not p: p holds project records further down (a variable keeps one data type in Deluge)
+		for each  pf in platOrder
+		{
+			if(plats.contains(pf))
+			{
+				sfx = platLetter.get(pf);
+				break;
+			}
+		}
+		if(sfx == "")
+		{
+			// no platform: the old Sensor Type rule, from the row's Type (an older proposal's); none either: P
 			sensor = ifnull(r.get("Type"),"");
 			sfx = "P";
 			if(sensor.startsWith("Drone"))
@@ -235,111 +662,381 @@ void automation.proposal_automation(String dealId)
 			{
 				sfx = "O";
 			}
-			if(parentNum != "")
+		}
+		if(parentNum != "")
+		{
+			if(kidCount < 0)
 			{
-				if(kidCount < 0)
-				{
-					kids = zoho.crm.searchRecords("Project","(Parent_Project:equals:" + parent.get("id") + ")");
-					kidCount = kids.size();
-				}
-				kidCount = kidCount + 1;
-				pnum = parentNum + "-" + kidCount;
+				kids = zoho.crm.searchRecords("Project","(Parent_Project:equals:" + parent.get("id") + ")");
+				kidCount = kids.size();
 			}
-			else
+			kidCount = kidCount + 1;
+			pnum = parentNum + "-" + kidCount;
+		}
+		else
+		{
+			if(maxp < 0)
 			{
-				if(maxp < 0)
+				maxp = 0;
+				res = zoho.crm.searchRecords("Project","(Project_number:starts_with:" + prefix + ")");
+				for each  p in res
 				{
-					maxp = 0;
-					res = zoho.crm.searchRecords("Project","(Project_number:starts_with:" + prefix + ")");
-					for each  p in res
+					s = ifnull(p.get("Project_number"),"");
+					if(s.length() >= 8)
 					{
-						s = ifnull(p.get("Project_number"),"");
-						if(s.length() >= 8)
+						t = s.subString(6,8);
+						if(t.isNumber() && t.toLong() > maxp)
 						{
-							t = s.subString(6,8);
-							if(t.isNumber() && t.toLong() > maxp)
-							{
-								maxp = t.toLong();
-							}
+							maxp = t.toLong();
 						}
 					}
 				}
-				maxp = maxp + 1;
-				pnum = prefix + maxp.toString().leftPad(2).replaceAll(" ","0") + sfx;
 			}
-			pm = Map();
-			pname = clientName + " - " + ifnull(ver.get("Title"),ifnull(r.get("Proposal_Title"),""));
-			if(pname.length() > 120)
+			maxp = maxp + 1;
+			pnum = prefix + maxp.toString().leftPad(2).replaceAll(" ","0") + sfx;
+		}
+		pm = Map();
+		pname = clientName + " - " + ifnull(ver.get("Title"),ifnull(r.get("Proposal_Title"),""));
+		if(pname.length() > 120)
+		{
+			pname = pname.subString(0,120);
+		}
+		pm.put("Name",pname);
+		pm.put("Project_number",pnum);
+		pm.put("Proposal",dealId);
+		// Dec 9: the version is the Proposal Version lookup only (the Version ID text field was removed from Project)
+		pm.put("Proposal_Version",vid);
+		if(client != null)
+		{
+			pm.put("Client",client.get("id"));
+		}
+		if(deal.get("Contact_Name") != null)
+		{
+			pm.put("Contact_Name",deal.get("Contact_Name").get("id"));
+		}
+		if(deal.get("Owner") != null)
+		{
+			pm.put("Owner",deal.get("Owner").get("id"));
+		}
+		if(parentNum != "")
+		{
+			pm.put("Parent_Project",parent.get("id"));
+		}
+		pm.put("Project_Status","Awarded");
+		pm.put("Award_Date",today);
+		pm.put("Awarded_Contract_Value",ifnull(ver.get("Value"),r.get("Proposal_Total")));
+		pm.put("Acquisition_Method",methodName.get(sfx));
+		pm.put("Acres",ver.get("Mapping_Acres"));
+		pm.put("City",deal.get("Opportunity_City"));
+		pm.put("State",deal.get("Opportunity_State"));
+		pm.put("LAT",deal.get("LAT"));
+		pm.put("LONG",deal.get("LONG"));
+		// costs: the selected quotes' Vendor Cost as saved now, blank when no selected quote has a cost (blank is not zero).
+		// Read from the quotes, not the version's roll-up, which can lag a cost entered a second before Award
+		vqs = Map();
+		for each  q in zoho.crm.searchRecords("Vendor_Quotes","(Scope_Version:equals:" + vid + ")")
+		{
+			vqs.put(q.get("id").toString(),q);
+		}
+		qIds = List();
+		for each  q in ifnull(ver.get("Acquisition_Vendor_Quotes"),List())
+		{
+			if(q.get("Acq_Quote_ID") != null)
 			{
-				pname = pname.subString(0,120);
+				qIds.add(q.get("Acq_Quote_ID").get("id").toString());
 			}
-			pm.put("Name",pname);
-			pm.put("Project_number",pnum);
-			pm.put("Proposal",dealId);
-			pm.put("Version_ID",ver.get("Name"));
-			pm.put("Proposal_Version",vid);
-			if(client != null)
+		}
+		for each  q in ifnull(ver.get("Mapping_Quotes"),List())
+		{
+			if(q.get("Map_Quote_ID") != null)
 			{
-				pm.put("Client",client.get("id"));
+				qIds.add(q.get("Map_Quote_ID").get("id").toString());
 			}
-			if(deal.get("Contact_Name") != null)
+		}
+		// search-index lag: a quote linked to a row but missing from the search is read by id
+		for each  qi in qIds
+		{
+			if(!vqs.containsKey(qi))
 			{
-				pm.put("Contact_Name",deal.get("Contact_Name").get("id"));
+				x = zoho.crm.getRecordById("Vendor_Quotes",qi.toLong());
+				if(x.get("id") != null)
+				{
+					vqs.put(qi,x);
+				}
 			}
-			if(deal.get("Owner") != null)
+		}
+		acqC = null;
+		mapC = null;
+		// Dec 10: the project's vendor is the selected quote with the highest cost (it was the first row's, while the cost is
+		// the sum of every selected quote); any other selected vendor is named in the Status note
+		topA = null;
+		topAC = 0.0;
+		topM = null;
+		topMC = 0.0;
+		selA = List();
+		selM = List();
+		for each  qi in vqs.keys()
+		{
+			q = vqs.get(qi);
+			qc = ifnull(q.get("Vendor_Cost"),"").toString();
+			if(ifnull(q.get("Is_Selected_Vendor"),false) == true && qc != "" && ifnull(q.get("Sync_Status"),"") != "Removed from Version")
 			{
-				pm.put("Owner",deal.get("Owner").get("id"));
+				vnd = q.get("Vendor");
+				if(ifnull(q.get("Quote_Type"),"") == "Mapping")
+				{
+					if(mapC == null)
+					{
+						mapC = 0.0;
+					}
+					mapC = mapC + qc.toDecimal();
+					if(vnd != null)
+					{
+						selM.add(vnd.get("name") + " $" + qc.toDecimal().round(0).toLong());
+						if(topM == null || qc.toDecimal() > topMC)
+						{
+							topM = vnd.get("id");
+							topMC = qc.toDecimal();
+						}
+					}
+				}
+				else
+				{
+					if(acqC == null)
+					{
+						acqC = 0.0;
+					}
+					acqC = acqC + qc.toDecimal();
+					if(vnd != null)
+					{
+						selA.add(vnd.get("name") + " $" + qc.toDecimal().round(0).toLong());
+						if(topA == null || qc.toDecimal() > topAC)
+						{
+							topA = vnd.get("id");
+							topAC = qc.toDecimal();
+						}
+					}
+				}
 			}
-			if(parentNum != "")
-			{
-				pm.put("Parent_Project",parent.get("id"));
-			}
-			pm.put("Project_Status","Awarded");
-			pm.put("Award_Date",today);
-			pm.put("Awarded_Contract_Value",ifnull(ver.get("Value"),r.get("Proposal_Total")));
-			pm.put("Acquisition_Method",sfx);
-			pm.put("Acres",ver.get("Mapping_Acres"));
-			pm.put("City",deal.get("Opportunity_City"));
-			pm.put("State",deal.get("Opportunity_State"));
-			pm.put("Acquisition_Cost",ver.get("Total_Vendor_Costs"));
-			pm.put("Processing_Cost",ver.get("Select_Mapping_Cost"));
-			if(ver.get("PID_or_Targets") != null)
-			{
-				pm.put("PID_or_Targets",ver.get("PID_or_Targets"));
-			}
+		}
+		note = "";
+		if(selA.size() > 1)
+		{
+			note = "Acquisition vendors selected: " + selA.toString(", ") + ".";
+		}
+		if(selM.size() > 1)
+		{
+			note = (note + " Mapping vendors selected: " + selM.toString(", ") + ".").trim();
+		}
+		if(note != "")
+		{
+			pm.put("Status_Comments",note);
+		}
+		// the proposal's Drive folder link, until the project has its own
+		if(ifnull(deal.get("Google_Drive_Folder"),"").toString() != "")
+		{
+			pm.put("Project_Folder",deal.get("Google_Drive_Folder"));
+		}
+		pm.put("Acquisition_Cost",acqC);
+		pm.put("Processing_Cost",mapC);
+		if(ver.get("PID_or_Targets") != null)
+		{
+			pm.put("PID_or_Targets",ver.get("PID_or_Targets"));
+		}
+		// Acquisition / Processing Vendor: the selected quote with the highest cost; with no cost on any selected quote, the first
+		// selected row's vendor (as before)
+		if(topA != null)
+		{
+			pm.put("Acquisition_Vendor",topA);
+		}
+		else
+		{
 			for each  q in ifnull(ver.get("Acquisition_Vendor_Quotes"),List())
 			{
 				if(ifnull(q.get("Is_Selected_Vendor"),false) == true && q.get("Acquisition_Vendor") != null)
 				{
 					pm.put("Acquisition_Vendor",q.get("Acquisition_Vendor").get("id"));
+					break;
 				}
 			}
+		}
+		if(topM != null)
+		{
+			pm.put("Processing_Vendor",topM);
+		}
+		else
+		{
 			for each  q in ifnull(ver.get("Mapping_Quotes"),List())
 			{
 				if(ifnull(q.get("Is_Selected_Mapping_Vendor"),false) == true && q.get("Mapping_Vendor_Name") != null)
 				{
 					pm.put("Processing_Vendor",q.get("Mapping_Vendor_Name").get("id"));
+					break;
 				}
+			}
+		}
+		// two runs of this script a second apart (two saves at DVT Won) must not make two projects for one version, and Zoho's
+		// search does not show a project made a second ago: the newest projects are read directly right before the create
+		// (as the demo org's proposal numbering does). With Project_number unique in Zoho, a refused number (taken a moment
+		// ago by another proposal) is tried again with the next one
+		projId = "";
+		for each  attempt in {1,2,3}
+		{
+			newest = zoho.crm.getRecords("Project",1,20,{"sort_by":"Created_Time","sort_order":"desc"});
+			for each  pj in newest
+			{
+				if(pj.get("Proposal_Version") != null)
+				{
+					if(pj.get("Proposal_Version").get("id").toString() == vid)
+					{
+						projId = pj.get("id").toString();
+					}
+				}
+			}
+			if(projId != "")
+			{
+				break;
+			}
+			if(attempt > 1)
+			{
+				if(parentNum != "")
+				{
+					kidCount = kidCount + 1;
+					pnum = parentNum + "-" + kidCount;
+				}
+				else
+				{
+					maxp = maxp + 1;
+					pnum = prefix + maxp.toString().leftPad(2).replaceAll(" ","0") + sfx;
+				}
+				pm.put("Project_number",pnum);
 			}
 			cp = zoho.crm.createRecord("Project",pm);
 			info cp;
 			if(cp.get("id") != null)
 			{
-				zoho.crm.updateRecord("Scope_Versions",vid.toLong(),{"Project":cp.get("id")});
-				if(deal.get("Linked_Project") == null && upd.get("Linked_Project") == null)
+				projId = cp.get("id").toString();
+				break;
+			}
+		}
+		if(projId != "")
+		{
+			// Dec 9: the project's number on the version and its row (DVT Project Number, the Proposal Summary's DVT Project #)
+			zoho.crm.updateRecord("Scope_Versions",vid.toLong(),{"Project":projId,"DVT_Project_Number":pm.get("Project_number")});
+			prid = r.get("id").toString();
+			if(rowCh.containsKey(prid))
+			{
+				prow = rowCh.get(prid);
+				prow.put("DVT_Project_Number",pm.get("Project_number"));
+				rowCh.put(prid,prow);
+				rowsChanged = true;
+			}
+			if(deal.get("Linked_Project") == null && upd.get("Linked_Project") == null)
+			{
+				upd.put("Linked_Project",projId);
+			}
+		}
+	}
+}
+// a closed proposal also closes an open version that has no scope row (its row deleted on Zoho's Deal page)
+if(closeTo != "")
+{
+	for each  uk in verById.keys()
+	{
+		if(!linked.contains(uk))
+		{
+			usRaw = ifnull(verById.get(uk).get("Status"),"");
+			us = usRaw;
+			if(verLegacy.containsKey(usRaw))
+			{
+				us = verLegacy.get(usRaw);
+			}
+			if(us == "" || us == "Preparing Proposal" || us == "Submitted")
+			{
+				// decided on the version as saved now, not on the search copy
+				ux = zoho.crm.getRecordById("Scope_Versions",uk.toLong());
+				if(ux.get("id") != null && ux.get("Proposal_Name") != null)
 				{
-					upd.put("Linked_Project",cp.get("id"));
+					if(ux.get("Proposal_Name").get("id").toString() == dealId)
+					{
+						usRaw = ifnull(ux.get("Status"),"");
+						us = usRaw;
+						if(verLegacy.containsKey(usRaw))
+						{
+							us = verLegacy.get(usRaw);
+						}
+						if(us == "" || us == "Preparing Proposal" || us == "Submitted")
+						{
+							verCh.put(uk,{"Status":closeTo});
+						}
+					}
 				}
 			}
 		}
 	}
-	if(rowsChanged)
+}
+// the version changes found above (Award, closing, numbering) are saved WITHOUT the workflow trigger (3.6): the rows get
+// the same values in this script's own deal update below, and a triggered save would start the version's script and,
+// through its deal update, another run of this one. A renamed version's quotes get the new Version ID on its next save.
+// They come after the project links. A version is only written when it differs.
+for each  vid in verCh.keys()
+{
+	vr = zoho.crm.updateRecord("Scope_Versions",vid.toLong(),verCh.get(vid));
+	info vr;
+}
+// Open more than 45 days -> Probability 15, counted from Proposal Request Date (else Created Time), as open_proposal_aging
+if(stage == "Open")
+{
+	start = ifnull(deal.get("Proposal_Request_Date"),"").toString();
+	if(start == "")
 	{
-		upd.put("Proposal_Services_Scope",newRows);
+		start = ifnull(deal.get("Created_Time"),"").toString();
 	}
-	if(upd.size() > 0)
+	if(start.length() >= 10)
 	{
-		resp = zoho.crm.updateRecord("Deals",dealId.toLong(),upd);
-		info resp;
+		sd = start.subString(0,10).toDate("yyyy-MM-dd");
+		if(sd.daysBetween(today) > 45)
+		{
+			if(ifnull(deal.get("Probability"),0).toLong() != 15)
+			{
+				upd.put("Probability",15);
+			}
+		}
+		else if(ifnull(deal.get("Probability"),0).toLong() == 15)
+		{
+			// Dec 10: the Request Date was corrected (45 days or fewer now): Open's own 40% comes back
+			upd.put("Probability",40);
+		}
 	}
+}
+if(rowsChanged)
+{
+	// the subform is saved whole (a row left out is deleted): list the rows as saved now, so a row another script added
+	// a moment ago is kept and a row deleted meanwhile is not sent back
+	curRows = rows;
+	curDeal = zoho.crm.getRecordById("Deals",dealId.toLong());
+	if(curDeal.get("id") != null)
+	{
+		curRows = ifnull(curDeal.get("Proposal_Services_Scope"),List());
+	}
+	outRows = List();
+	for each  r in curRows
+	{
+		rid = r.get("id").toString();
+		if(rowCh.containsKey(rid))
+		{
+			outRows.add(rowCh.get(rid));
+		}
+		else
+		{
+			outRows.add({"id":r.get("id")});
+		}
+	}
+	upd.put("Proposal_Services_Scope",outRows);
+}
+// one deal update at the end, without the workflow trigger (as today)
+if(upd.size() > 0)
+{
+	resp = zoho.crm.updateRecord("Deals",dealId.toLong(),upd);
+	info resp;
+}
 }

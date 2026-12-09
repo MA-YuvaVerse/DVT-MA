@@ -42,3 +42,28 @@ Deployed from the sandbox, then fixed/completed here:
   create only; the old "Update Client PM ID" field update was removed from "Update PM ID, Display Name" (display name and
   contact status steps kept) and its definition deleted. Duplicate Jay Tinsman (no company) deleted; empty US Silica scope row removed.
   Same Contacts change still to be made in the sandbox.
+
+## Dec 9 – subform / quote fields aligned to the PV2 widget (sandbox mirrordevenv)
+
+**Proposal Services/Scope row (Deals subform, one row = one Scope/Version)** – mirrors the version (version is master):
+P_Version (Version ID), Proposal_Title, Proposal_Total, Proposal_Acre ($/Acre, formula Total/Mapping Acres),
+Mapping_Acres, Linear_Miles, Linear_Width_ft, Cost_per_Linear_Mile ($/Linear Mile, formula Total/Linear Miles),
+Proposal_Deliverables, Acquisition_Platform, Sensor_Technology (multi-select), Version_Status, Date_of_Proposal
+(Version Request Date), Due_Date, Proposal_Sent_Date, Acq_Cost, Mapping_Cost, Contribution_Margin, CM_Percent (CM %),
+Acquisition_Vendor, Mapping_Vendor (selected vendors' names), DVT_Project_Number.
+Removed: Project_Type, Project_Deliverables, Flight_Acres, GSD, LiDAR_PPSM, Project_Acres, Data_Acq, Is_Linear.
+Type (old Sensor Type) still to be removed in the layout editor (mandatory in the layout, API refuses).
+
+**Scope_Versions** new: Acquisition_Vendor, Mapping_Vendor, DVT_Project_Number (text, set by sync_vendor_quotes /
+proposal_automation), Cost_per_Acre ($/Acre) and Cost_per_Linear_Mile ($/Linear Mile) formulas.
+
+**Acquisition_Vendor_Quotes rows** new: GSD_cm, LiDAR_PPSM, Flight_Acres, Sensor_Technology, Acq_Quote_Date
+(Quote Date Received), Acq_Quote_Status (Quote Status), Cost_per_Flight_Acre ($/Flight Acre formula).
+**Mapping_Quotes rows** new: Mapping_Quote_Date (Quote Date Received), Map_Quote_Status (Quote Status),
+Cost_per_Linear_Mile ($/Linear Mile, set by sync); relabelled Est_Project_Days → Turnaround Days, Cost_Acre1 → $/Acre.
+Old unused Quote_Date / Quote_Status / Map_Quote_Date relabelled "Old …".
+**Vendor_Quotes** new: Linear_Miles (from the version), Cost_per_Flight_Acre, Cost_per_Linear_Mile formulas;
+relabelled Est_Project_Days → Turnaround Days, Cost_per_Acre → $/Acre. The quote is master of its own values and
+copies them (incl. status/date/GSD/PPSM/flight acres/sensor tech) to its row.
+
+**Project**: Version_ID text field deleted; Proposal_Version lookup only (automation + PV2 widget PROJ_FIELDS updated).
