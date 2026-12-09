@@ -387,7 +387,7 @@ function normalize(m, r) {
     r.Accepted = r.Status === "Awarded";
   }
   if (m === PROJ) { r.Project_Title = r.Name; r.Name = r.Project_number || r.Name; }
-  if (m === QUO) { r.Sensor = r.Acquisition_Sensor?.name || ""; r.Quote_Status = QUOTE_LEGACY[r.Quote_Status] || r.Quote_Status; }
+  if (m === QUO) { r.Quote_Status = QUOTE_LEGACY[r.Quote_Status] || r.Quote_Status; }
   for (const [w, z] of Object.entries(FMAP[m] || {})) if (!(m === VER && w === "Name")) r[w] = r[z];
   if (m === "Accounts") { // Company Type: Client, Prospect, Acquisition Vendor, Mapping Vendor (any mix). "Customer" and "Vendor" are
     // the stored values behind Client and Acquisition Vendor, in case an answer ever carries them
@@ -507,7 +507,7 @@ const ACC_FIELDS = "Account_Name,Company_Type,Vendor_Status1"; // the client and
 // The quote tables (subforms) never come with a list: a Duplicate reads its version whole
 const VER_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal_Name,Title,Value,Status,Project,Date_of_Proposal,Due_Date,Proposal_Sent_Date,Mapping_Acres,Flight_Acres,Linear_Miles,Linear_Width_ft,GSD,LiDAR_PPSM,Frame_Count,PID_or_Targets,Proposal_Deliverables,Acquisition_Platform,Sensor_Technology";
 const PROJ_FIELDS = "Name,Owner,Created_Time,Modified_Time,Project_number,Project_Status,Proposal,Proposal_Version,Parent_Project,Client,Contact_Name,Awarded_Contract_Value,Acquisition_Cost,Processing_Cost,DVT_Mob_Costs,Acquisition_Vendor,Processing_Vendor,Acquisition_Method,Acres,City,State,LAT,LONG,PID_or_Targets,Project_Folder,Client_PO_Job_Number,DVT_Invoice_Number,Invoice_Date,Billed_Amount,Invoice_Paid,Payment_Date,Award_Date,Vendor_NTP_Date,Control_Out,Control_In,Control_to_Flight_Provider,Date_Flown,Imagery_In,LiDAR_In,Date_Sent_to_Sub,AT_In,AT_Approved,Sub_Delivery_Promised,Mapping_In,Scheduled_Client_Delivery,Actual_Client_Delivery,Status_Comments,Required_Services,Deliverables";
-const QUO_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal,Scope_Version,Proposal_Version_ID,Quote_Type,Vendor,Acquisition_Sensor,Vendor_Cost,Is_Selected_Vendor,Is_Likely_Vendor,Quote_Status,Quote_Date,Quote_Expiry_Date,Est_Project_Days,Frame_Count,GSD_cm,LiDAR_PPSM,Flight_Acres,Mapping_Acres,Sensor_Type,Sensor_Technology,Comments,Sync_Status,Subform_Row_ID";
+const QUO_FIELDS = "Name,Owner,Created_Time,Modified_Time,Proposal,Scope_Version,Quote_Type,Vendor,Vendor_Cost,Is_Selected_Vendor,Quote_Status,Quote_Date,Quote_Expiry_Date,Est_Project_Days,Frame_Count,GSD_cm,LiDAR_PPSM,Flight_Acres,Mapping_Acres,Sensor_Technology,Sync_Status,Subform_Row_ID";
 // companies, their locations and sensors: for the pickers, the location fill and the vendor order
 async function loadMasters() {
   const [accounts, locations, sensors] = await Promise.all([loadAll("Accounts", { sort_by: "Account_Name", sort_order: "asc", fields: ACC_FIELDS }),
@@ -1174,7 +1174,7 @@ const VER_COLS = [["Award", 40, "c", "Awarded by the client: tick the versions, 
   ["$/Acre", 54, "num", "Proposal Total ÷ Mapping Acres"], ["Mapping Acres", 54, "num"], ["Linear Miles", 48, "num"], ["Linear Width (ft)", 56, "num"],
   ["$/Linear Mile", 66, "num", "Proposal Total ÷ Linear Miles (N/A when the version is not linear)"], ["Proposal Deliverables", "lst"], ["Acquisition Platform", "lst"], ["Sensor Technology", "lst"],
   ["Version Status", 112, "", "Awarded comes only from Award"], ["Version Request\u00a0Date", 76], ["Due Date", 74], ["Proposal Sent Date", 74, "", "Typing it marks the version Submitted (and the opportunity Open)"], ["", 66]];
-const ACQ_COLS = [["Selected", 52, "c", "The quotes DroneView would use: several may be selected, their costs are added"], ["Vendor"], ["Sensor", 0, "", "The vendor's sensor (from its Sensors on the Company page), or the Sensor Technology"], ["Cost", 72, "num"],
+const ACQ_COLS = [["Selected", 52, "c", "The quotes DroneView would use: several may be selected, their costs are added"], ["Vendor"], ["Sensor", 0, "", "Sensor Technology: tick one or more"], ["Cost", 72, "num"],
   ["$/Flight Acre", 62, "num", "Cost ÷ this quote's Flight Acres"], ["Frame Count", 54, "num"], ["GSD (cm)", 52, "num"], ["LiDAR PPSM", 56, "num"], ["Flight Acres", 62, "num"],
   ["Quote Date Received", 80], ["Quote Expiry", 80, "", "The date the vendor's price runs out: Home lists the ones due within 14 days"], ["Status", 114], ["Request", 58, "c", "Email the vendor a quote request (Gmail, filled in from this version)"], ["", 26], ["", 28]];
 const MAP_COLS = [["Selected", 52, "c", "The quote DroneView would use: one per version"], ["Vendor"], ["Cost", 72, "num"], ["$/Acre", 62, "num", "Cost ÷ this version's Mapping Acres"],
@@ -1299,7 +1299,7 @@ function renderProposal() {
       return `<tr>
         <td class="c"><input type="${acq ? "checkbox" : "radio"}" name="sel-${type}" data-select="${q.id}" ${q.Selected ? "checked" : ""} ${fixed ? "disabled" : ""} title="${acq ? "Selected: several acquisition quotes may be selected (their costs are added)" : "Selected: the one mapping quote DroneView would use"}"></td>
         <td>${q.Selected ? "<b>" : ""}${vid ? `<button class="link" style="font-weight:inherit;text-decoration:none;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis" data-gocompany="${vid}" title="${esc(q.Vendor?.name || "")}: open the vendor in Zoho (Accounts)">${esc(q.Vendor?.name || "")}</button>` : ""}${q.Selected ? "</b>" : ""}</td>
-        ${acq ? `<td>${multi(QUO, q.id, "Sensor_Technology", q.Sensor_Technology, "", q.Acquisition_Sensor?.id ? shortSensor(q.Acquisition_Sensor.name) : "")}</td>` : ""}
+        ${acq ? `<td>${multi(QUO, q.id, "Sensor_Technology", q.Sensor_Technology)}</td>` : ""}
         <td class="num ${isLow ? "low" : ""}" ${isLow ? 'title="Lowest cost"' : ""}>${fixed && q.Selected ? `<span class="calc num" title="Selected on an Awarded version: the cost was copied to the project; change it there">${money(q.Cost)}</span>` : inp(QUO, q.id, "Cost", q.Cost, "money")}</td>
         ${acq ? `<td class="num">${t != null && fa ? rate(t / fa) : ""}</td>
         <td class="num">${inp(QUO, q.id, "Frame_Count", q.Frame_Count, "int")}</td>
@@ -1916,10 +1916,10 @@ async function duplicateVersion(srcId) {
   // cost and Selected from the quote itself (a cost typed a moment ago reaches the version's row a few seconds later)
   const qv = (r, lk, rowVal, qk) => { const q = quoteOf(r, lk); return q && q[qk] !== undefined ? q[qk] : rowVal; };
   data.Acquisition_Vendor_Quotes = acqSrc.map((r) => clean({ Acquisition_Vendor: r.Acquisition_Vendor?.id, Vendor_Cost: qv(r, "Acq_Quote_ID", r.Vendor_Cost, "Cost"), Is_Selected_Vendor: !!qv(r, "Acq_Quote_ID", r.Is_Selected_Vendor, "Selected"),
-    Vendor_Frame_Count: r.Vendor_Frame_Count, Acquisition_Sensor_Name: r.Acquisition_Sensor_Name?.id, GSD_cm: r.GSD_cm, LiDAR_PPSM: r.LiDAR_PPSM, Flight_Acres: r.Flight_Acres,
-    Sensor_Technology: listOf(r.Sensor_Technology).length ? listOf(r.Sensor_Technology) : null, Acq_Quote_Date: r.Acq_Quote_Date, Comments: r.Comments })); // no Acq_Quote_ID: Zoho makes new quotes
+    Vendor_Frame_Count: r.Vendor_Frame_Count, GSD_cm: r.GSD_cm, LiDAR_PPSM: r.LiDAR_PPSM, Flight_Acres: r.Flight_Acres,
+    Sensor_Technology: listOf(r.Sensor_Technology).length ? listOf(r.Sensor_Technology) : null, Acq_Quote_Date: r.Acq_Quote_Date })); // no Acq_Quote_ID: Zoho makes new quotes
   data.Mapping_Quotes = mapSrc.map((r) => clean({ Mapping_Vendor_Name: r.Mapping_Vendor_Name?.id, Mapping_Vendor_Cost: qv(r, "Map_Quote_ID", r.Mapping_Vendor_Cost, "Cost"), Is_Selected_Mapping_Vendor: !!qv(r, "Map_Quote_ID", r.Is_Selected_Mapping_Vendor, "Selected"),
-    Est_Project_Days: r.Est_Project_Days, Mapping_Quote_Date: r.Mapping_Quote_Date, Comments: r.Comments }));
+    Est_Project_Days: r.Est_Project_Days, Mapping_Quote_Date: r.Mapping_Quote_Date }));
   const newId = await insert(VER, data, "version");
   if (!newId) return;
   const no = Math.max(0, ...S.versions.map((v) => Number(v[V.no]) || 0)) + 1;
@@ -1953,7 +1953,7 @@ async function duplicateVersion(srcId) {
     match(made.Acquisition_Vendor_Quotes || [], acqSrc, "Acq_Quote_ID", "Acquisition_Vendor", "Vendor_Cost");
     match(made.Mapping_Quotes || [], mapSrc, "Map_Quote_ID", "Mapping_Vendor_Name", "Mapping_Vendor_Cost");
     for (const [q, to] of pairs) {
-      const f = Object.fromEntries(["Quote_Date", "Quote_Status", "Quote_Expiry_Date", "GSD_cm", "LiDAR_PPSM", "Flight_Acres", "Sensor_Technology", "Is_Likely_Vendor"].filter((k) => filled(q[k])).map((k) => [k, q[k]]));
+      const f = Object.fromEntries(["Quote_Date", "Quote_Status", "Quote_Expiry_Date", "GSD_cm", "LiDAR_PPSM", "Flight_Acres", "Sensor_Technology"].filter((k) => filled(q[k])).map((k) => [k, q[k]]));
       const [k0, ...rest] = Object.keys(f);
       if (k0) await saveValue(QUO, to, k0, f[k0], f[k0], Object.fromEntries(rest.map((k) => [k, f[k]])));
     }
@@ -2000,27 +2000,12 @@ function msOpen(btn) {
   const opts = list.concat(was.filter((x) => !list.includes(x))); // a value no longer offered still shows, to untick it
   let box = $("#mspop");
   if (!box) { box = document.createElement("div"); box.id = "mspop"; box.className = "mspop"; document.body.appendChild(box); }
-  if (!box.dataset.sen) { box.dataset.sen = 1; box.addEventListener("click", (e) => { const b = e.target.closest("[data-sensor]"); if (b) pickSensor(b.dataset.sensor); }); }
-  let top = "";
-  if (m === QUO && f === "Sensor_Technology") { // an acquisition quote: the vendor's own sensors first, one click fills both
-    const q = recOf(m, id), own = S.allSensors.filter((x) => x.Company?.id === q?.Vendor?.id), cur = q?.Acquisition_Sensor?.id || "";
-    top = `<div class="mshead">${esc(q?.Vendor?.name || "The vendor")}'s sensors</div>`
-      + (own.length ? own.map((x) => `<button type="button" class="sen${x.id === cur ? " on" : ""}" data-sensor="${x.id}" title="${esc([...listOf(x.Sensor_Technology), ...listOf(x.Acquisition_Platform)].join(", "))}">${x.id === cur ? "✓ " : ""}${esc(shortSensor(x.Name))}</button>`).join("")
-        + (cur ? `<button type="button" class="sen" data-sensor="">No specific sensor</button>` : "")
-        : `<div class="empty">No sensors on file: an administrator adds them on the vendor's Company page (Sensors)</div>`)
-      + `<div class="mshead">Sensor Technology</div>`;
-  }
+  const top = "";
   box.innerHTML = top + (opts.length ? opts.map((o) => `<label><input type="checkbox" value="${esc(o)}" ${was.includes(o) ? "checked" : ""}> ${esc(o)}</label>`).join("") : `<div class="empty">Zoho's list for this field is empty</div>`);
   Object.assign(MS, { open: true, m, id, f, was, anchor: btn });
   box.style.display = "block";
   msPlace();
-  box.querySelector("button.sen, input")?.focus();
-}
-// a vendor's sensor picked on a quote: the quote's Sensor and its Sensor Technology in one save (blank: no specific sensor)
-function pickSensor(sid) {
-  const { m, id } = MS, x = S.allSensors.find((y) => y.id === sid);
-  MS.open = false; $("#mspop").style.display = "none"; document.querySelector(msKey())?.focus();
-  saveValue(m, id, "Acquisition_Sensor", x ? { id: x.id } : null, x ? { id: x.id, name: x.Name } : null, x ? { Sensor_Technology: listOf(x.Sensor_Technology) } : {});
+  box.querySelector("input")?.focus();
 }
 function msPlace() {
   const box = $("#mspop");
@@ -2044,7 +2029,7 @@ function msClose(keep, refocus) {
 }
 function msKeys(e) {
   const ticks = [...$("#mspop").querySelectorAll("button.sen, input")], i = ticks.indexOf(e.target);
-  if (e.key === "Enter") { e.preventDefault(); return e.target.matches("button.sen") ? pickSensor(e.target.dataset.sensor) : msClose(true, true); }
+  if (e.key === "Enter") { e.preventDefault(); return msClose(true, true); }
   if (e.key === "Escape") { e.preventDefault(); return msClose(false, true); }
   const step = e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey) ? 1 : e.key === "ArrowUp" || e.key === "Tab" ? -1 : 0;
   if (step && ticks.length) { e.preventDefault(); ticks[(i + step + ticks.length) % ticks.length].focus(); }
@@ -2130,7 +2115,7 @@ function addQuote(act, id, name) {
     // Zoho's scripts add the quote to the version's Acquisition / Mapping table and replace this placeholder Name with its AQ / MQ Quote ID.
     // A new quote is a request: Quote Requested, no Quote Date Received yet
     const code = fullVer(pv, recOf("Deals", dealId));
-    const data = { Name: `${code} | ${type} | ${name}`, Vendor: id, Quote_Type: type, Version: verId, Proposal: dealId, Proposal_Version_ID: code, Sync_Status: "Active", Quote_Status: "Quote Requested" };
+    const data = { Name: `${code} | ${type} | ${name}`, Vendor: id, Quote_Type: type, Version: verId, Proposal: dealId, Sync_Status: "Active", Quote_Status: "Quote Requested" };
     const qid = await insert(QUO, data, "quote");
     if (!qid) return;
     const rec = { ...data, id: qid, Vendor: { id, name }, Version: { id: verId }, Proposal: { id: dealId, name: recOf("Deals", dealId)?.Deal_Name || "" } };
