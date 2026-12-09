@@ -954,6 +954,7 @@ function showList(mode) {
 }
 async function openDeal(id) {
   if (S.deal?.id !== id) { S.award = new Set(); S.sure = null; S.stageAsk = null; S.history = []; S.notes = []; S.emails = []; S.docFiles = []; S.docFolder = ""; S.histFor = null; S.picked = null; S.numTries = 0; S.llTries = 9; if ($("#status").className === "err") say(""); }
+  if (S.wantVer) { S.picked = S.wantVer; S.wantVer = null; } // opened from a project's Proposal Version
   S.mode = "proposals"; S.view = "record";
   const cached = S.deals.find((d) => d.id === id);
   if (cached) { // draw at once from the copy here; Zoho's latest follows
@@ -1426,7 +1427,7 @@ function renderProject() {
       ${fld("Client", p.Client ? `<button class="link" data-gocompany="${p.Client.id}" title="Open the company in Zoho (Accounts)">${esc(p.Client.name)}</button>` : calc(esc(clientOf(p))))}
       ${fld("Client's PM", p.Client ? lookupPick("contacts", p.Client.id, PROJ, p.id, "Contact_Name", p.Contact_Name, "pick a contact") : calc(esc(p.Contact_Name?.name || "")))}
       ${fld("DVT PM", userSel(p, PROJ))}
-      ${fld("Proposal", calc(`${d ? `<button class="link" data-goproposal="${d.id}" title="Open the proposal">${esc(d.Proposal_Number || d.Deal_Name || "")}</button>` : esc(p.Proposal?.name || "")} ${p.Version?.name ? `<span class="muted">version ${esc(p.Version.name)}</span>` : ""}`), "The proposal and the version this project was awarded from")}
+      ${fld("Proposal", calc(`${d ? `<button class="link" data-goproposal="${d.id}" title="Open the proposal">${esc(d.Proposal_Number || d.Deal_Name || "")}</button>` : esc(p.Proposal?.name || "")} ${p.Version?.name ? `<span class="muted">version</span> ${d ? `<button class="link" data-goproposal="${d.id}" data-gover="${p.Version.id}" title="Open the proposal at this version (its quotes)">${esc(p.Version.name)}</button>` : esc(p.Version.name)}<span style="margin-left:6px">${zohoBtn(VER, p.Version.id, "Open the Proposal Version in Zoho")}</span>` : ""}`), "The proposal and the version this project was awarded from")}
       ${fld("City - State", `<span class="cs">${P("City", "", 'placeholder="City"')}${P("State", "", 'placeholder="State" style="width:96px;flex:none"')}</span>`)}
       ${fld(linMi > 0 ? "Acres - Linear Miles" : "Acres", linMi > 0 ? `<span class="cs">${P("Acres", "num")}<span class="calc num" style="flex:none" title="Linear Miles of the awarded version ${esc(pv.Name || "")} (Zoho's Project has no miles field)">${grouped(linMi)} mi</span></span>` : P("Acres", "num"))}
       ${fld("Award Date", P("Award_Date", "date"))}
@@ -1898,9 +1899,10 @@ async function duplicateVersion(srcId) {
   // cost and Selected from the quote itself (a cost typed a moment ago reaches the version's row a few seconds later)
   const qv = (r, lk, rowVal, qk) => { const q = quoteOf(r, lk); return q && q[qk] !== undefined ? q[qk] : rowVal; };
   data.Acquisition_Vendor_Quotes = acqSrc.map((r) => clean({ Acquisition_Vendor: r.Acquisition_Vendor?.id, Vendor_Cost: qv(r, "Acq_Quote_ID", r.Vendor_Cost, "Cost"), Is_Selected_Vendor: !!qv(r, "Acq_Quote_ID", r.Is_Selected_Vendor, "Selected"),
-    Vendor_Frame_Count: r.Vendor_Frame_Count, Acquisition_Sensor_Name: r.Acquisition_Sensor_Name?.id, Comments: r.Comments })); // no Acq_Quote_ID: Zoho makes new quotes
+    Vendor_Frame_Count: r.Vendor_Frame_Count, Acquisition_Sensor_Name: r.Acquisition_Sensor_Name?.id, GSD_cm: r.GSD_cm, LiDAR_PPSM: r.LiDAR_PPSM, Flight_Acres: r.Flight_Acres,
+    Sensor_Technology: listOf(r.Sensor_Technology).length ? listOf(r.Sensor_Technology) : null, Acq_Quote_Date: r.Acq_Quote_Date, Comments: r.Comments })); // no Acq_Quote_ID: Zoho makes new quotes
   data.Mapping_Quotes = mapSrc.map((r) => clean({ Mapping_Vendor_Name: r.Mapping_Vendor_Name?.id, Mapping_Vendor_Cost: qv(r, "Map_Quote_ID", r.Mapping_Vendor_Cost, "Cost"), Is_Selected_Mapping_Vendor: !!qv(r, "Map_Quote_ID", r.Is_Selected_Mapping_Vendor, "Selected"),
-    Est_Project_Days: r.Est_Project_Days, Comments: r.Comments }));
+    Est_Project_Days: r.Est_Project_Days, Mapping_Quote_Date: r.Mapping_Quote_Date, Comments: r.Comments }));
   const newId = await insert(VER, data, "version");
   if (!newId) return;
   const no = Math.max(0, ...S.versions.map((v) => Number(v[V.no]) || 0)) + 1;
@@ -2279,7 +2281,7 @@ async function onClick(e, t) {
   }
   if (t.dataset.goproject) return openProject(t.dataset.goproject, S.view === "record" ? S.deal?.id : S.view === "project" ? S.projFrom : null); // the project screen; companies live on Zoho's own pages
   if (t.dataset.gocompany) return openZoho("Accounts", t.dataset.gocompany);
-  if (t.dataset.goproposal) return openDeal(t.dataset.goproposal);
+  if (t.dataset.goproposal) { S.wantVer = t.dataset.gover || null; return openDeal(t.dataset.goproposal); } // from a project: that version is picked
   if (t.dataset.zoho) return openZoho(t.dataset.ent || QUO, t.dataset.zoho);
   if (t.matches("tr[data-open]") && !e.target.closest("button,input,select,a")) {
     const id = t.dataset.id;

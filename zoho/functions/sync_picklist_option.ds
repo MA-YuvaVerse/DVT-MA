@@ -1,0 +1,115 @@
+void automation.sync_picklist_option(String recId)
+{
+// Picklist module (Name = the option, Field Name = which list) -> adds the option to every multi-select that shows that list.
+// Never removes or renames an option (a renamed record adds its new name; tidy old ones in Setup > Modules and Fields).
+// Needs the connection "dvt_crm_fields" (Zoho OAuth, scopes ZohoCRM.settings.fields.ALL and ZohoCRM.modules.ALL).
+rec = zoho.crm.getRecordById("Picklist",recId.toLong());
+if(rec.get("id") == null)
+{
+return;
+}
+val = ifnull(rec.get("Name"),"").trim();
+which = ifnull(rec.get("Field_Name"),"");
+if(val == "" || which == "" || which == "-None-")
+{
+return;
+}
+targets = List();
+if(which == "Proposal Deliverables")
+{
+targets.add({"m":"Scope_Versions","f":"Proposal_Deliverables"});
+targets.add({"m":"Proposal_Services_Scope","f":"Proposal_Deliverables"});
+}
+else if(which == "Acquisition Platform")
+{
+targets.add({"m":"Scope_Versions","f":"Acquisition_Platform"});
+targets.add({"m":"Proposal_Services_Scope","f":"Acquisition_Platform"});
+targets.add({"m":"Acquisition_Vendor_Sensor","f":"Acquisition_Platform"});
+}
+else if(which == "Sensor Technology")
+{
+targets.add({"m":"Scope_Versions","f":"Sensor_Technology"});
+targets.add({"m":"Proposal_Services_Scope","f":"Sensor_Technology"});
+targets.add({"m":"Acquisition_Vendor_Sensor","f":"Sensor_Technology"});
+targets.add({"m":"Vendor_Quotes","f":"Sensor_Technology"});
+targets.add({"m":"Acquisition_Vendor_Quotes","f":"Sensor_Technology"});
+}
+// the API host: production first, then the sandbox (the same function works in both)
+base = "";
+hosts = List();
+hosts.add("https://www.zohoapis.com/crm/v8");
+hosts.add("https://sandbox.zohoapis.com/crm/v8");
+for each host in hosts
+{
+if(base == "")
+{
+t = invokeurl
+[
+	url :host + "/settings/fields?module=Picklist"
+	type :GET
+	connection:"dvt_crm_fields"
+];
+if(t.get("fields") != null)
+{
+base = host;
+}
+}
+}
+if(base == "")
+{
+info "sync_picklist_option: the connection dvt_crm_fields could not read the field settings";
+return;
+}
+for each tg in targets
+{
+m = tg.get("m");
+api = tg.get("f");
+r = invokeurl
+[
+	url :base + "/settings/fields?module=" + m
+	type :GET
+	connection:"dvt_crm_fields"
+];
+fid = "";
+have = false;
+keep = List();
+for each fd in ifnull(r.get("fields"),List())
+{
+if(fd.get("api_name") == api)
+{
+fid = fd.get("id").toString();
+for each pv in ifnull(fd.get("pick_list_values"),List())
+{
+keep.add({"id":pv.get("id")});
+if(ifnull(pv.get("display_value"),"").trim().equalsIgnoreCase(val) || ifnull(pv.get("actual_value"),"").trim().equalsIgnoreCase(val))
+{
+have = true;
+}
+}
+}
+}
+if(fid == "")
+{
+info "sync_picklist_option: " + m + "." + api + " not found";
+}
+else if(!have)
+{
+keep.add({"display_value":val,"actual_value":val});
+one = Map();
+one.put("id",fid);
+one.put("pick_list_values",keep);
+fl = List();
+fl.add(one);
+body = Map();
+body.put("fields",fl);
+u = invokeurl
+[
+	url :base + "/settings/fields/" + fid + "?module=" + m
+	type :PATCH
+	parameters:body.toString()
+	connection:"dvt_crm_fields"
+];
+info "sync_picklist_option: " + m + "." + api + " + " + val + " -> " + u;
+}
+}
+}
