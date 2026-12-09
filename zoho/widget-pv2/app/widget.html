@@ -173,7 +173,8 @@
   button.holdb { height: 22px; color: #92400e; }
   button.holdb.on { background: #b45309; border-color: #b45309; color: #fff; }
   .btnlike { display: inline-block; white-space: nowrap; border: 1px solid #cfd5df; border-radius: 3px; padding: 1px 8px; background: #fff; cursor: pointer; font-size: 12px; }
-  section.gap { margin-top: 14px; } /* one line of space before the vendor quotes and the Documents */
+  section.gap, .two.gap { margin-top: 14px; }
+  h2.wraph { flex-wrap: wrap; padding-top: 2px; padding-bottom: 2px; } /* one line of space before the vendor quotes and the Documents */
   table.docs { table-layout: fixed; width: 100%; }
   table.docs td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: start; }
@@ -1318,7 +1319,7 @@ function renderProposal() {
       </tr>`;
     }).join("") : `<tr><td colspan="${cols.length}" class="empty">No ${acq ? "data acquisition" : "mapping"} quotes for ${picked ? "version " + esc(fullVer(picked)) : "this version"} yet.${!fixed && picked ? ' Type a vendor in "+ Quote" to add one.' : ""}</td></tr>`;
     const chosen = list.filter((q) => q.Selected);
-    return `<section class="gap"><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${fixed ? " · <b>Awarded: the selection is locked</b> (it was copied to the project)" : ""}</span>
+    return `<section${acq ? ' class="gap"' : ""}><h2>${acq ? "Data Acquisition Vendor Quotes" : "Mapping Vendor Quotes"} <span class="muted">version ${picked ? esc(fullVer(picked)) : ""} · ${list.length} ${list.length === 1 ? "quote" : "quotes"}${chosen.length ? ` · selected: ${chosen.map((q) => `${esc(q.Vendor?.name || "")} ${money(qTotal(q))}`).join(" + ")}` : ""}${low != null ? ` · lowest ${money(low)}` : ""}${fixed ? " · <b>Awarded: the selection is locked</b> (it was copied to the project)" : ""}</span>
       <span class="r">${fixed || !picked ? "" : `<span class="pick inline"><input data-pick="companies" data-act="newquote:${type}" placeholder="+ Quote: type a vendor" autocomplete="off"><div class="opts"></div></span>`}</span></h2>
       <div class="qscroll"><table class="ft" style="min-width:${acq ? 1040 : 860}px">${fixedHead(cols)}${body}</table></div></section>`;
   };
@@ -1332,14 +1333,16 @@ function renderProposal() {
   $("#main").innerHTML = `${opp}${summary}${versions}
   ${quoteTable("Acquisition")}
   ${quoteTable("Mapping")}
+  <div class="two gap">
   ${docsSection(d)}
-  <div class="three">
+    <section><h2>Emails <span class="muted">sent and received on this proposal, kept by Zoho</span><span class="r">${zohoBtn("Deals", d.id, "Open the proposal in Zoho to read an email in full or send one")}</span></h2>
+      ${S.emails === null ? `<div class="empty">Emails could not be loaded.</div>` : mini(`<tr><th>Date</th><th></th><th>With</th><th>Subject</th></tr>`, mailRows, "No emails yet. Emails sent from Zoho, or from a mailbox connected to Zoho, show here.")}
+    </section>
+  </div>
+  <div class="two">
     <section><h2>Notes and follow-ups <span class="muted">Latest follow up ${fmtD(d.DV_Latest_Follow_Up) || "none yet"} · a note sets it to today</span></h2>
       <div style="display:flex;gap:4px;padding:4px 6px"><div style="flex:1;display:flex;flex-direction:column;gap:4px"><input id="note-title" data-deal="${d.id}" value="${esc(titleDraft)}" placeholder="Title (blank: Follow up)" maxlength="120"><textarea id="note-text" data-deal="${d.id}" placeholder="What happened: call, email, client feedback…">${esc(draft)}</textarea></div><button id="add-note" style="align-self:flex-end">Add note</button></div>
       ${notes || `<div class="empty">No notes yet.</div>`}
-    </section>
-    <section><h2>Emails <span class="muted">sent and received on this proposal, kept by Zoho</span><span class="r">${zohoBtn("Deals", d.id, "Open the proposal in Zoho to read an email in full or send one")}</span></h2>
-      ${S.emails === null ? `<div class="empty">Emails could not be loaded.</div>` : mini(`<tr><th>Date</th><th></th><th>With</th><th>Subject</th></tr>`, mailRows, "No emails yet. Emails sent from Zoho, or from a mailbox connected to Zoho, show here.")}
     </section>
     <section><h2>Opportunity Status history <span class="muted" title="Each change of Opportunity Status: when, the new status, and who changed it (kept by Zoho)">each change, kept by Zoho</span></h2>
       ${mini(`<tr><th>Date</th><th>Status</th><th>By</th></tr>`, histRows, "No changes yet.")}
@@ -1359,7 +1362,7 @@ function docsSection(d) {
   const url = (u) => (u ? (/^https?:\/\//i.test(u) ? u : "https://" + u) : "");
   const rowsHtml = docs.map((r) => `<tr><td>${esc(r.Destination_Subfolder && r.Destination_Subfolder !== "-None-" ? r.Destination_Subfolder : "")}</td><td>${esc(fileOf(r))}</td><td>${r.Folder_Url ? `<a class="mail" href="${esc(url(r.Folder_Url))}" target="_blank" rel="noopener" title="Open the Drive folder in a new tab">Open folder</a>` : '<span class="muted" title="Set once the file is in Google Drive">pending</span>'}</td><td>${fmtD(d10(r.Created_Time || r.Modified_Time))}</td></tr>`).join("");
   const n = (S.docFiles || []).length, busy = S.docBusy;
-  return `<section class="gap"><h2>Documents <span class="muted">files added here go on the proposal's Google Drive Documents in Zoho</span>
+  return `<section><h2 class="wraph">Documents <span class="muted">saved to the proposal's Google Drive Documents</span>
     <span class="r"><select id="doc-folder" title="The Drive subfolder the file goes in"><option value="">Destination folder</option>${docFolders().map((f) => `<option${f === S.docFolder ? " selected" : ""}>${esc(f)}</option>`).join("")}</select>
     <label class="btnlike" title="Choose one or more files"><input type="file" id="doc-file" multiple style="display:none">${n ? n + (n === 1 ? " file" : " files") + " chosen" : "Choose files"}</label>
     <button id="doc-add" class="green"${busy ? " disabled" : ""}>${busy ? "Uploading…" : "Add files"}</button>${zohoBtn("Deals", d.id, "Open the proposal in Zoho to see or remove its documents")}</span></h2>
