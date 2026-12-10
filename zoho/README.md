@@ -83,3 +83,10 @@ relabelled Est_Project_Days → Turnaround Days, Cost_per_Acre → $/Acre. The q
 copies them (incl. status/date/GSD/PPSM/flight acres/sensor tech) to its row.
 
 **Project**: Version_ID text field deleted; Proposal_Version lookup only (automation + PV2 widget PROJ_FIELDS updated).
+
+## Dec 10 – dropdown options always come from Zoho (widget)
+Every dropdown in the DV Proposals widget reads its options from Zoho's field settings: on every open, and again at most
+once a minute while the screen stays open (`OPT_MODULES` in widget.html: Scope_Versions, Vendor_Quotes, Deals, Project,
+Google_Drive_Documents). Adding, renaming, reordering or removing an option in Zoho Setup needs no new zip. The widget
+holds no option lists of its own (the Drive Destination Folder fallback list was removed). Lists such as CLOSED / LOST /
+OPEN_VER in widget.html are business rules (which statuses count as closed, lost, open), not dropdown options.
