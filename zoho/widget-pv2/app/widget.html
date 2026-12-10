@@ -333,7 +333,7 @@ const CYCLES = [
   ["Invoice to Payment", (p) => p.Invoice_Date, (p) => p.Payment_Date, "Client", "Project Delivery (invoice) to Receive Payment (Jobs)"],
   ["Award to Payment", (p) => p.Award_Date, (p) => p.Payment_Date, "Several", "Project Start (award) to Receive Payment (Jobs)"],
 ];
-const CACHE = "dvt-widget-cache-5"; // -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
+const CACHE = "dvt-widget-cache-6"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
 const S = {
   mode: "home", view: "list", rgroup: {}, q: "", tok: 0, ltok: 0, ptok: 0, lastLoad: 0,
   only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
@@ -427,11 +427,12 @@ function fieldFor(module, ...labels) {
 }
 function picklist(module, api) {
   const f = (S.fields[module] || []).find((x) => x.api_name === api);
-  return (f?.pick_list_values || []).map((p) => p.display_value).filter((v) => v && v !== "-None-");
+  // an option removed in Zoho (a deleted Picklist record) stays on the field as "unused": not offered
+  return (f?.pick_list_values || []).filter((p) => p.type !== "unused").map((p) => p.display_value).filter((v) => v && v !== "-None-");
 }
 async function loadFields(module) {
   const fs = (await ZOHO.CRM.META.getFields({ Entity: module })).fields || [];
-  S.fields[module] = fs.map((f) => ({ api_name: f.api_name, field_label: f.field_label, pick_list_values: (f.pick_list_values || []).map((p) => ({ display_value: p.display_value, id: p.id })) }));
+  S.fields[module] = fs.map((f) => ({ api_name: f.api_name, field_label: f.field_label, pick_list_values: (f.pick_list_values || []).map((p) => ({ display_value: p.display_value, id: p.id, type: p.type })) }));
 }
 async function loadUsers() { // DVT PM: the account's active users
   const r = await ZOHO.CRM.API.getAllUsers({ Type: "ActiveUsers" });
@@ -944,11 +945,19 @@ function reapply() {
   for (let i = recent.length - 1; i >= 0; i--) if (now - recent[i].at > 20000) recent.splice(i, 1);
   for (const r of recent) { const rec = recOf(r.m, r.id); if (rec) Object.assign(rec, r.data); }
 }
+// the version and quote option lists (Picklist module: Deliverables, Platform, Sensor) again from Zoho, at most once a minute,
+// so options added, renamed or removed while this screen stays open show without reopening it
+async function refreshOptions() {
+  if (Date.now() - (S.optAt || 0) < 60000) return;
+  S.optAt = Date.now();
+  await Promise.all([VER, QUO].map((m) => loadFields(m).catch(() => {})));
+  mapFields();
+}
 async function refreshLists(force) {
   if (!force && Date.now() - S.lastLoad < 60000) return; // loaded in the last minute: the copy here is fresh enough
   const tok = ++S.ltok;
   routine("Refreshing…");
-  await loadLists();
+  await Promise.all([loadLists(), refreshOptions()]);
   if (tok !== S.ltok) return;
   if (S.view === "list" || S.view === "project") paint();
   routine(`Up to date · ${time()} · ${S.loadSecs}s`);
@@ -961,6 +970,7 @@ function showList(mode) {
   refreshLists();
 }
 async function openDeal(id) {
+  refreshOptions().catch(() => {}); // the multi-select boxes read their options when opened: no redraw needed
   if (S.deal?.id !== id) { S.award = new Set(); S.sure = null; S.stageAsk = null; S.history = []; S.notes = []; S.emails = []; S.docFiles = []; S.docFolder = ""; S.histFor = null; S.picked = null; S.numTries = 0; S.llTries = 9; if ($("#status").className === "err") say(""); }
   if (S.wantVer) { S.picked = S.wantVer; S.wantVer = null; } // opened from a project's Proposal Version
   S.mode = "proposals"; S.view = "record";
@@ -2402,12 +2412,12 @@ window.addEventListener("unhandledrejection", (e) => {
 ZOHO.embeddedApp.on("PageLoad", async () => {
   try {
     if (loadCache()) { mapFields(); draw(); say("Showing the last copy · refreshing…"); } // instant on every visit after the first
-    const fresh = S.fieldsAt && Date.now() - S.fieldsAt < 864e5 && S.fields[VER] && S.fields[QUO] && S.fields.Deals && S.fields[PROJ]; // cache key dvt-widget-cache-4
-    if (!fresh) { // the field lists (picklists) and the Market Sector -> Sub Sector map change rarely: fetched once a day
-      await Promise.all([VER, QUO, "Deals", PROJ].map((m) => loadFields(m).catch(() => {}))); // one at a time inside Zoho's bridge anyway
-      S.sectorMap = await loadSectors().catch(() => S.sectorMap);
-      S.fieldsAt = Date.now(); mapFields();
-    }
+    // the field lists (picklists) are read from Zoho on every open, so an option added, renamed or removed in the
+    // Picklist module shows here at once; the Market Sector -> Sub Sector map changes rarely: fetched once a day
+    await Promise.all([VER, QUO, "Deals", PROJ].map((m) => loadFields(m).catch(() => {}))); // one at a time inside Zoho's bridge anyway
+    S.optAt = Date.now();
+    if (!S.sectorMap || !S.fieldsAt || Date.now() - S.fieldsAt > 864e5) { S.sectorMap = await loadSectors().catch(() => S.sectorMap); S.fieldsAt = Date.now(); }
+    mapFields();
     await loadLists(!S.accounts.length);
     paint();
     say(`Up to date · ${time()} · ${S.loadSecs}s`);
