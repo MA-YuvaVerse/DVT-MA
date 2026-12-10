@@ -1736,9 +1736,13 @@ async function saveSelection(verId, type) {
     };
     // Dec 10: the quote records only, one after the other: Zoho's quote script copies each to its row in the version's table
     // and the version's script adds the selected costs up (the widget never writes the version's quote tables)
-    for (const x of touched) {
+    // one quote at a time: the next waits until Zoho shows the last one on its row (Zoho's version script takes the row's tick as
+    // the selection, so a second quote saved before the first reached its row could be put back), then a moment for that script
+    const sf = type === "Mapping" ? "Mapping_Quotes" : "Acquisition_Vendor_Quotes", flag = type === "Mapping" ? "Is_Selected_Mapping_Vendor" : "Is_Selected_Vendor", lk = type === "Mapping" ? "Map_Quote_ID" : "Acq_Quote_ID";
+    for (const [i, x] of touched.entries()) {
       const u = await ZOHO.CRM.API.updateRecord({ Entity: QUO, APIData: { id: x.id, Is_Selected_Vendor: !!x.Selected, Quote_Status: x.Quote_Status || null }, Trigger: ["workflow"] }).catch((e) => e);
       if (!ok(u)) return undo(() => zohoSaid(u));
+      if (i < touched.length - 1) { await rowsSettled(verId, sf, async (rs) => rs.some((row) => row[lk]?.id === x.id && !!row[flag] === !!x.Selected), "Saving the selection…"); await wait(1500); }
     }
     say("Saved · " + time());
     saveCacheSoon();
