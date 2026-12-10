@@ -333,7 +333,7 @@ const CYCLES = [
   ["Invoice to Payment", (p) => p.Invoice_Date, (p) => p.Payment_Date, "Client", "Project Delivery (invoice) to Receive Payment (Jobs)"],
   ["Award to Payment", (p) => p.Award_Date, (p) => p.Payment_Date, "Several", "Project Start (award) to Receive Payment (Jobs)"],
 ];
-const CACHE = "dvt-widget-cache-7"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
+const CACHE = "dvt-widget-cache-8"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
 const S = {
   mode: "home", view: "list", rgroup: {}, q: "", tok: 0, ltok: 0, ptok: 0, lastLoad: 0,
   only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
@@ -1214,7 +1214,8 @@ function renderProposal() {
   const picked = S.versions.find((v) => v.id === S.picked);
 
   // ---- Opportunity: only what the user types, three columns ----
-  const addOn = !!d.Add_On_Opportunity || /^Add On/i.test(d.Opportunity_Type || "") || !!d.Parent_Project; // older add-ons carry only the type and the parent
+  const addOnAsk = S.addonAsk === d.id && !d.Parent_Project; // Add On ticked here, waiting for its Parent Project (nothing saved yet)
+  const addOn = addOnAsk || !!d.Add_On_Opportunity || /^Add On/i.test(d.Opportunity_Type || "") || !!d.Parent_Project; // older add-ons carry only the type and the parent
   const parent = d.Parent_Project ? { name: S.allProjects.find((p) => p.id === d.Parent_Project.id)?.Name || d.Parent_Project.name } : null;
   const drive = d.Google_Drive_Folder ? (/^https?:\/\//i.test(d.Google_Drive_Folder) ? d.Google_Drive_Folder : "https://" + d.Google_Drive_Folder) : "";
   const ask = S.stageAsk;
@@ -1229,7 +1230,7 @@ function renderProposal() {
       ${fld("Opportunity Status", won && accepted.length ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage"), false), won ? "Set by Award on the versions" : "DVT Won: tick Award on the version(s) first, then pick DVT Won (or click Award ticked)")}
       ${locked // won: the tick can no longer renumber or link the project, so it is read-only; more work is "+ Add-on proposal" (Dec 8)
         ? fld("Add On", `<span class="cs">${calc(addOn ? `Yes${parent?.name ? " · " + esc(parent.name) : ""}` : "No")}${addOn && d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : ""}</span>`, "Won: for more work on this job use + Add-on proposal. To correct an old award, ask an administrator (Zoho's Deal and Project pages)")
-        : fld("Add On", `<span class="cs">${inp("Deals", d.id, "Add_On_Opportunity", addOn, "bool")}${addOn ? lookupPick("projects", "", "Deals", d.id, "Parent_Project", parent, "Parent Project: type a number or name") + (d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : "") : '<span class="muted">No</span>'}</span>`, "An add-on is more work on an existing project: tick it and pick the Parent Project")}
+        : fld("Add On", `<span class="cs">${inp("Deals", d.id, "Add_On_Opportunity", addOn, "bool")}${addOn ? lookupPick("projects", "", "Deals", d.id, "Parent_Project", parent, "Parent Project (required): type a number or name") + (!d.Parent_Project ? `<span class="err" title="An add-on is more work on an existing project: pick its Parent Project">${addOnAsk ? "Required: pick the Parent Project to save Add On" : "Parent Project required"}</span>` : "") + (d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : "") : '<span class="muted">No</span>'}</span>`, "An add-on is more work on an existing project: tick it and pick the Parent Project")}
       ${fld("Proposal Request Date", inp("Deals", d.id, "Proposal_Request_Date", d.Proposal_Request_Date, "date"))}
       ${fld("Client", d.Account_Name ? `<button class="link" data-gocompany="${d.Account_Name.id}" title="Open the company in Zoho (Accounts)">${esc(d.Account_Name.name)}</button>` : calc(""))}
       ${fld("Client's PM", d.Account_Name ? pmMoved(d, lookupPick("contacts", d.Account_Name.id, "Deals", d.id, "Contact_Name", d.Contact_Name, "pick a contact")) : calc(""))}
@@ -1641,6 +1642,12 @@ async function saveValue(m, id, f, value, local = value, more = {}) {
 function save(el) {
   const { m, id, f, k } = el.dataset;
   let value = el.value;
+  if (k === "bool" && m === "Deals" && f === "Add_On_Opportunity") { // an add-on needs its Parent Project: the tick is saved with it
+    const d = recOf(m, id);
+    if (el.checked && !d?.Parent_Project) { S.addonAsk = id; paint(); return say("Pick the Parent Project: Add On is saved with it", true); }
+    if (!el.checked && S.addonAsk === id && !d?.Add_On_Opportunity && !d?.Parent_Project) { S.addonAsk = null; paint(); return say("Add On not saved"); }
+    S.addonAsk = null;
+  }
   if (k === "bool") return saveValue(m, id, f, el.checked);
   if (k === "lookup") { const o = el.selectedOptions[0]; return saveValue(m, id, f, value || null, value ? { id: value, name: o.textContent } : null); }
   if (k === "user") { el.dataset.was = value; return saveValue(m, id, f, { id: value }, { id: value, name: el.selectedOptions[0]?.textContent || "" }); } // the Deal's Owner
@@ -2133,6 +2140,7 @@ async function choose(btn) {
     const { pm, pid, pf } = input.dataset;
     input.value = name; input.dataset.was = name;
     const more = pm === "Deals" && pf === "Parent_Project" ? { Addon_Parent_Version: S.allProjects.find((p) => p.id === id)?.Version?.id || null } : {}; // the parent's version too, as + Add-on sets it
+    if (pm === "Deals" && pf === "Parent_Project" && S.addonAsk === pid) { S.addonAsk = null; Object.assign(more, { Add_On_Opportunity: true, Opportunity_Type: "Add On (Existing Project)" }); } // the waiting Add On tick, in the same save
     return saveValue(pm, pid, pf, id, { id, name }, more);
   }
 }
