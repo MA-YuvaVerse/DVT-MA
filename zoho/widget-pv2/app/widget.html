@@ -333,7 +333,7 @@ const CYCLES = [
   ["Invoice to Payment", (p) => p.Invoice_Date, (p) => p.Payment_Date, "Client", "Project Delivery (invoice) to Receive Payment (Jobs)"],
   ["Award to Payment", (p) => p.Award_Date, (p) => p.Payment_Date, "Several", "Project Start (award) to Receive Payment (Jobs)"],
 ];
-const CACHE = "dvt-widget-cache-8"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
+const CACHE = "dvt-widget-cache-9"; // -9 (Dec 10): the 12 Drive destination folders; -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
 const S = {
   mode: "home", view: "list", rgroup: {}, q: "", tok: 0, ltok: 0, ptok: 0, lastLoad: 0,
   only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
@@ -1372,7 +1372,7 @@ function renderProposal() {
 // A row = Destination Folder (Contracts, Project Limits, Proposals, Deliverables) + the file (Proposal Documents). Folder Url
 // and Folder Link ID are set by the back end (the link is shown, the ID never). The chosen files are kept in S.docFiles, so a
 // redraw while the user picks the folder does not lose them
-const DOC_FOLDERS = ["Contracts", "Project Limits", "Proposals", "Deliverables"];
+const DOC_FOLDERS = ["a. Proposal", "b. Work Order - Project Specs", "c. Project Limits", "d. Ground Control", "e. Image Acquisition", "f. Processing", "g. QA - QC", "h. Client Deliveries", "i. Contracts", "j. Invoices", "k. FAA and Airspace", "l. Client Data"]; // the Drive proposal folder template (Dec 10)
 const docFolders = () => { const l = picklist("Google_Drive_Documents", "Destination_Subfolder"); return l.length ? l : DOC_FOLDERS; };
 function docsSection(d) {
   const docs = Array.isArray(d.Google_Drive_Documents) ? d.Google_Drive_Documents : [];
