@@ -612,6 +612,11 @@ if(stage == "DVT Won")
 	{
 		upd.put("Final_Proposal_Value",selTotal);
 	}
+	else if(!hasAward && deal.get("Final_Proposal_Value") != null)
+	{
+		// Dec 10: the last award was cancelled (no Awarded row or version left): the old value is not kept
+		upd.put("Final_Proposal_Value",null);
+	}
 	client = deal.get("Account_Name");
 	clientName = "";
 	if(client != null)
