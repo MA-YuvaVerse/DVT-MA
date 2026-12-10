@@ -43,6 +43,22 @@ Deployed from the sandbox, then fixed/completed here:
   contact status steps kept) and its definition deleted. Duplicate Jay Tinsman (no company) deleted; empty US Silica scope row removed.
   Same Contacts change still to be made in the sandbox.
 
+## Dec 10 – production fixes for the sandbox → production subform deploy conflicts
+
+Cause: the sandbox relabelled the old unused quote-row fields "Old …" and gave the new fields the same labels
+("Quote Status"), so production saw duplicate names; the $/Flight Acre formula needed Flight_Acres, which was not in production;
+the scope-row removals were blocked because production's Proposal Acre formula used Project_Acres.
+Done in production (DVT CRM):
+- Acquisition_Vendor_Quotes: old Quote_Date / Quote_Status relabelled "Old Quote Date" / "Old Quote Status"; created Flight_Acres,
+  GSD_cm, LiDAR_PPSM, Acq_Quote_Date (Quote Date Received), Acq_Quote_Status (Quote Status), Sensor_Technology,
+  Cost_per_Flight_Acre ($/Flight Acre). A first try of the formula got API name Flight_Acre; it is relabelled
+  "ZZ Delete Flight Acre" (empty, to delete in Setup; the API cannot delete fields).
+- Mapping_Quotes: old Quote_Date / Quote_Status / Map_Quote_Date relabelled "Old …"; Est_Project_Days → Turnaround Days,
+  Cost_Acre1 → $/Acre; created Mapping_Quote_Date, Map_Quote_Status, Cost_per_Linear_Mile.
+- Proposal_Services_Scope: Proposal_Acre formula now Proposal_Total / Mapping_Acres. Project_Acres copied to Mapping_Acres on
+  the 5 won deals' rows and versions; Project_Deliverables copied to the versions' Proposal_Deliverables (workflows off).
+  Project_Type values (Volume Calcs, Topo 40/1, Solar, Sewer, Topo 40/1) have no new field and go when the field is deleted.
+
 ## Dec 9 – subform / quote fields aligned to the PV2 widget (sandbox mirrordevenv)
 
 **Proposal Services/Scope row (Deals subform, one row = one Scope/Version)** – mirrors the version (version is master):
