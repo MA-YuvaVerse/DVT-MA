@@ -1796,8 +1796,8 @@ function stageChosen(el) {
   say(`${to}: mark the open versions ${S.stageAsk.as} and save, or Cancel`);
   paint();
 }
-// cancel an award (Dec 10): the version's own Status only (Zoho copies it to the scope row). Its project is kept: the job may
-// already be under way, so it is updated or closed on the project. With no Awarded version left, the Opportunity Status can be changed
+// cancel an award (Dec 10): the version's own Status only (Zoho copies it to the scope row, and sync_vendor_quotes sets its
+// project's Project_Status to Cancelled; nothing else on the project changes). With no Awarded version left, the Opportunity Status can be changed
 // a message box inside the widget (the browser's own alert adds "An embedded page at … says" above the text)
 function notice(msg) {
   let o = $("#notice");
