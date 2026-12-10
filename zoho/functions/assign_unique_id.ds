@@ -12,20 +12,8 @@ void automation.assign_unique_id(String moduleName, String recId)
 	jobs = List();
 	if(moduleName == "Accounts")
 	{
-		ctypes = ifnull(rec.get("Company_Type"),List());
-		csub = ifnull(rec.get("Company_Subtype"),"");
-		if(ctypes.contains("Customer"))
-		{
-			jobs.add({"f":"Base_Company_ID","p":"C","w":4,"floor":0});
-		}
-		if(csub == "Acquisition Vendor")
-		{
-			jobs.add({"f":"Base_Company_ID","p":"AV","w":4,"floor":0});
-		}
-		if(csub == "Mapping Vendor")
-		{
-			jobs.add({"f":"Base_Company_ID","p":"MV","w":4,"floor":0});
-		}
+		// every company (any type) gets one common ID C####; an older type-based ID (AV/MV) is replaced
+		jobs.add({"f":"Base_Company_ID","p":"C","w":4,"floor":0});
 	}
 	else if(moduleName == "Contacts")
 	{
@@ -77,6 +65,23 @@ void automation.assign_unique_id(String moduleName, String recId)
 				}
 			}
 		}
+		if(has && moduleName == "Accounts")
+		{
+			// already has its C#### ID: drop any older type-based IDs next to it
+			only = "";
+			for each  tok in curList
+			{
+				tk = tok.trim();
+				if(only == "" && tk.length() > 1 && tk.replaceAll("[0-9]","") == pfx)
+				{
+					only = tk;
+				}
+			}
+			if(only != cur.trim())
+			{
+				upd.put(fld,only);
+			}
+		}
 		if(!has)
 		{
 			maxn = job.get("floor").toLong();
@@ -114,11 +119,8 @@ void automation.assign_unique_id(String moduleName, String recId)
 					break;
 				}
 			}
-			if(moduleName != "Accounts")
-			{
-				// single-ID fields: the new ID replaces whatever was there (e.g. a new quote's placeholder name)
-				keep = List();
-			}
+			// single-ID fields: the new ID replaces whatever was there (a quote's placeholder name, a company's old AV/MV ID)
+			keep = List();
 			keep.add(pfx + (maxn + 1).toString().leftPad(wid).replaceAll(" ","0"));
 			upd.put(fld,keep.toString(", "));
 		}
