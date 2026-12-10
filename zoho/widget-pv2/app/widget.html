@@ -301,9 +301,9 @@ const PROJ = "Project", VER = "Scope_Versions", QUO = "Vendor_Quotes", LOC = "Ve
 const FOLLOW_DAYS = 14; // an open proposal with no follow-up for this many days is due
 // what the project statuses mean (the list itself is Zoho's Project Status field). The status is set by hand, like moving a
 // row to another block of the Projects sheet: nothing changes it on its own
-const HOLD = "On Hold", DONE_PROJ = ["Completed"];
+const HOLD = "On Hold", DONE_PROJ = ["Completed", "Cancelled"];
 // the blocks of Michael's Projects sheet, top to bottom, with his headings: the tracker lists the jobs in this order
-const PROJ_ORDER = ["Production", "Acquisition", "Awarded", "Ready for Invoicing", "On Hold", "Completed"];
+const PROJ_ORDER = ["Production", "Acquisition", "Awarded", "Ready for Invoicing", "On Hold", "Completed", "Cancelled"];
 const PROJ_BLOCK = { Production: "in production · QA/QC", Acquisition: "acquisition completed · waiting on GC, images, LiDAR", Awarded: "project awarded · not yet flown",
   "Ready for Invoicing": "delivered to the client · ready for invoicing", "On Hold": "projects on hold", Completed: "completed projects (cancelled or abandoned ones too: the Status note says which)" };
 // the milestone dates in the order the work happens (the order checked against the dates in his sheet: the vendor's NTP and
@@ -333,7 +333,7 @@ const CYCLES = [
   ["Invoice to Payment", (p) => p.Invoice_Date, (p) => p.Payment_Date, "Client", "Project Delivery (invoice) to Receive Payment (Jobs)"],
   ["Award to Payment", (p) => p.Award_Date, (p) => p.Payment_Date, "Several", "Project Start (award) to Receive Payment (Jobs)"],
 ];
-const CACHE = "dvt-widget-cache-6"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
+const CACHE = "dvt-widget-cache-7"; // -6 (Dec 10): option lists keep Zoho's used/unused mark; -2: the Dec 4 field lists; -3 (Dec 8): the sub sector map, read with getLayouts; -4 (Dec 8): the Project field lists
 const S = {
   mode: "home", view: "list", rgroup: {}, q: "", tok: 0, ltok: 0, ptok: 0, lastLoad: 0,
   only: { proposals: false, projects: false }, proj: null, projFrom: null, jview: "milestones",
@@ -1269,7 +1269,7 @@ function renderProposal() {
   const verStatuses = picklist(VER, "Status").filter((x) => x !== "Awarded"); // Awarded only through Award (an Awarded one can be cancelled)
   const un = S.unaward && S.versions.find((v) => v.id === S.unaward.id);
   const unPj = un && projOf(un);
-  const unHtml = un ? `<span class="ask">Cancel the award of ${esc(verLabel(un))} (it becomes ${esc(S.unaward.to)})?${unPj ? ` Its project ${esc(unPj.Name)} stays: update or close it on the project.` : ""}${S.unaward.saving ? " Saving…" : ` <button class="red" data-unawardgo="1">Cancel award</button><button data-unawardkeep="1">Keep</button>`}</span>` : "";
+  const unHtml = un ? `<span class="ask">Cancel the award of ${esc(verLabel(un))} (it becomes ${esc(S.unaward.to)})?${unPj ? ` Its project ${esc(unPj.Name)} becomes Cancelled.` : ""}${S.unaward.saving ? " Saving…" : ` <button class="red" data-unawardgo="1">Cancel award</button><button data-unawardkeep="1">Keep</button>`}</span>` : "";
   const vRows = S.versions.map((v) => {
     const c = verCalc(v, S.quotes), pj = projOf(v), acc = v[V.accepted], st = v.Status || "Preparing Proposal";
     const canDel = !acc && !pj && !v.Project && st === "Preparing Proposal" && !v.Proposal_Sent_Date; // never a sent version: it keeps its vendor prices
@@ -1811,7 +1811,7 @@ async function cancelAward() {
   a.saving = true; paint();
   const okd = await saveValue(VER, v.id, "Status", a.to);
   S.unaward = null;
-  if (okd) { v.Accepted = false; recent.push({ m: VER, id: v.id, data: { Status: a.to, Accepted: false }, at: Date.now() }); S.award.delete(v.id); say(`Award of ${verLabel(v)} cancelled · ${time()}`); }
+  if (okd) { v.Accepted = false; recent.push({ m: VER, id: v.id, data: { Status: a.to, Accepted: false }, at: Date.now() }); S.award.delete(v.id); [...S.projects, ...S.allProjects].filter((p) => p.Version?.id === v.id).forEach((p) => { p.Project_Status = "Cancelled"; }); /* Zoho's version script cancels the project */ say(`Award of ${verLabel(v)} cancelled · ${time()}`); }
   paint();
 }
 async function stageGo() {

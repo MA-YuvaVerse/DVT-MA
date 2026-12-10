@@ -741,6 +741,12 @@ if(rec.get("Project") != null)
 {
 	pjr = zoho.crm.getRecordById("Project",rec.get("Project").get("id").toLong());
 	projNum = ifnull(pjr.get("Project_number"),"").toString();
+	// Dec 10: the award of a version with a project was cancelled (the version is no longer Awarded): its project becomes Cancelled
+	if(vs != "Awarded" && pjr.get("id") != null && ifnull(pjr.get("Project_Status"),"") != "Cancelled")
+	{
+		pcr = zoho.crm.updateRecord("Project",pjr.get("id").toLong(),{"Project_Status":"Cancelled"});
+		info pcr;
+	}
 }
 if(projNum != ifnull(rec.get("DVT_Project_Number"),"").toString())
 {
