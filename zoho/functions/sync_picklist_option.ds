@@ -1,8 +1,9 @@
 void automation.sync_picklist_option(String recId)
 {
-// Picklist module (Name = the option, Field Name = which list) -> adds the option to every multi-select that shows that list.
-// Never removes or renames an option (a renamed record adds its new name; tidy old ones in Setup > Modules and Fields).
-// Needs the connection "dvt_crm" (Zoho OAuth, scopes ZohoCRM.settings.fields.ALL and ZohoCRM.modules.ALL).
+// Picklist record created or edited (Name = the option, Field Name = which list):
+// create -> the option is added; Name edited -> the option is renamed; Field Name edited -> moved to the other list.
+// "Synced Value" (List|Name) remembers what was synced last, so an edit knows the old name.
+// The work is done by standalone.picklist_option_apply (connection "dvt_crm").
 rec = zoho.crm.getRecordById("Picklist",recId.toLong());
 if(rec.get("id") == null)
 {
@@ -10,106 +11,55 @@ return;
 }
 val = ifnull(rec.get("Name"),"").trim();
 which = ifnull(rec.get("Field_Name"),"");
-if(val == "" || which == "" || which == "-None-")
+if(which == "-None-")
 {
-return;
+which = "";
 }
-targets = List();
-if(which == "Proposal Deliverables")
+prev = ifnull(rec.get("Synced_Value"),"");
+prevWhich = "";
+prevName = "";
+if(prev.contains("|"))
 {
-targets.add({"m":"Scope_Versions","f":"Proposal_Deliverables"});
-targets.add({"m":"Proposal_Services_Scope","f":"Proposal_Deliverables"});
+prevWhich = prev.getPrefix("|");
+prevName = prev.getSuffix("|");
 }
-else if(which == "Acquisition Platform")
+// is the old name still used by another Picklist record of the same list? then it stays
+if(prevName != "" && (prevName != val || prevWhich != which))
 {
-targets.add({"m":"Scope_Versions","f":"Acquisition_Platform"});
-targets.add({"m":"Proposal_Services_Scope","f":"Acquisition_Platform"});
-targets.add({"m":"Acquisition_Vendor_Sensor","f":"Acquisition_Platform"});
-}
-else if(which == "Sensor Technology")
+others = zoho.crm.getRecords("Picklist",1,200);
+for each o in ifnull(others,List())
 {
-targets.add({"m":"Scope_Versions","f":"Sensor_Technology"});
-targets.add({"m":"Proposal_Services_Scope","f":"Sensor_Technology"});
-targets.add({"m":"Acquisition_Vendor_Sensor","f":"Sensor_Technology"});
-targets.add({"m":"Vendor_Quotes","f":"Sensor_Technology"});
-targets.add({"m":"Acquisition_Vendor_Quotes","f":"Sensor_Technology"});
-}
-// the API host: www works with the connection's own org (sandbox or production); the sandbox host is the fallback
-base = "";
-hosts = List();
-hosts.add("https://www.zohoapis.com/crm/v8");
-hosts.add("https://sandbox.zohoapis.com/crm/v8");
-for each host in hosts
+if(o.get("id").toString() != recId && ifnull(o.get("Field_Name"),"") == prevWhich && ifnull(o.get("Name"),"").trim().equalsIgnoreCase(prevName))
 {
-if(base == "")
-{
-t = invokeurl
-[
-	url :host + "/settings/fields?module=Picklist"
-	type :GET
-	connection:"dvt_crm"
-];
-if(t.get("fields") != null)
-{
-base = host;
+prevName = "";
+prevWhich = "";
 }
 }
 }
-if(base == "")
+if(prevName != "" && prevWhich != "" && prevWhich != which)
 {
-info "sync_picklist_option: the connection dvt_crm could not read the field settings";
-return;
+info standalone.picklist_option_apply(prevWhich,prevName,"");
+prevName = "";
 }
-for each tg in targets
+if(which != "" && val != "")
 {
-m = tg.get("m");
-api = tg.get("f");
-r = invokeurl
-[
-	url :base + "/settings/fields?module=" + m
-	type :GET
-	connection:"dvt_crm"
-];
-fid = "";
-have = false;
-keep = List();
-for each fd in ifnull(r.get("fields"),List())
+if(prevName == val)
 {
-if(fd.get("api_name") == api)
-{
-fid = fd.get("id").toString();
-for each pv in ifnull(fd.get("pick_list_values"),List())
-{
-keep.add({"id":pv.get("id"),"display_value":pv.get("display_value"),"actual_value":pv.get("actual_value")});
-if(ifnull(pv.get("display_value"),"").trim().equalsIgnoreCase(val) || ifnull(pv.get("actual_value"),"").trim().equalsIgnoreCase(val))
-{
-have = true;
+prevName = "";
 }
+info standalone.picklist_option_apply(which,prevName,val);
 }
-}
-}
-if(fid == "")
+else if(prevName != "" && prevWhich == which)
 {
-info "sync_picklist_option: " + m + "." + api + " not found";
+info standalone.picklist_option_apply(which,prevName,"");
 }
-else if(!have)
+now = "";
+if(which != "" && val != "")
 {
-keep.add({"display_value":val,"actual_value":val});
-one = Map();
-one.put("id",fid);
-one.put("pick_list_values",keep);
-fl = List();
-fl.add(one);
-body = Map();
-body.put("fields",fl);
-u = invokeurl
-[
-	url :base + "/settings/fields/" + fid + "?module=" + m
-	type :PATCH
-	parameters:body.toString()
-	connection:"dvt_crm"
-];
-info "sync_picklist_option: " + m + "." + api + " + " + val + " -> " + u;
+now = which + "|" + val;
 }
+if(now != prev)
+{
+zoho.crm.updateRecord("Picklist",recId.toLong(),{"Synced_Value":now});
 }
 }

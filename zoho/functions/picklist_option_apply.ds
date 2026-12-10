@@ -1,0 +1,170 @@
+string standalone.picklist_option_apply(String which, String oldName, String newName)
+{
+// Applies one Picklist module change to every multi-select that shows that list.
+// add: oldName "" -> newName added (or re-activated if it was removed earlier)
+// rename: oldName -> newName on the same option (Zoho keeps the records that use it in step)
+// remove: newName "" -> oldName is removed from the list (Zoho keeps it as an unused value)
+// Needs the connection "dvt_crm" (scopes ZohoCRM.settings.fields.ALL and ZohoCRM.modules.ALL).
+oldName = ifnull(oldName,"").trim();
+newName = ifnull(newName,"").trim();
+targets = List();
+if(which == "Proposal Deliverables")
+{
+targets.add({"m":"Scope_Versions","f":"Proposal_Deliverables"});
+targets.add({"m":"Proposal_Services_Scope","f":"Proposal_Deliverables"});
+}
+else if(which == "Acquisition Platform")
+{
+targets.add({"m":"Scope_Versions","f":"Acquisition_Platform"});
+targets.add({"m":"Proposal_Services_Scope","f":"Acquisition_Platform"});
+targets.add({"m":"Acquisition_Vendor_Sensor","f":"Acquisition_Platform"});
+}
+else if(which == "Sensor Technology")
+{
+targets.add({"m":"Scope_Versions","f":"Sensor_Technology"});
+targets.add({"m":"Proposal_Services_Scope","f":"Sensor_Technology"});
+targets.add({"m":"Acquisition_Vendor_Sensor","f":"Sensor_Technology"});
+targets.add({"m":"Vendor_Quotes","f":"Sensor_Technology"});
+targets.add({"m":"Acquisition_Vendor_Quotes","f":"Sensor_Technology"});
+}
+if(targets.isEmpty() || (oldName == "" && newName == ""))
+{
+return "nothing to do";
+}
+// the API host: www works with the connection's own org (sandbox or production); the sandbox host is the fallback
+base = "";
+hosts = List();
+hosts.add("https://www.zohoapis.com/crm/v8");
+hosts.add("https://sandbox.zohoapis.com/crm/v8");
+for each host in hosts
+{
+if(base == "")
+{
+t = invokeurl
+[
+	url :host + "/settings/fields?module=Picklist"
+	type :GET
+	connection:"dvt_crm"
+];
+if(t.get("fields") != null)
+{
+base = host;
+}
+}
+}
+if(base == "")
+{
+return "the connection dvt_crm could not read the field settings";
+}
+log = List();
+for each tg in targets
+{
+m = tg.get("m");
+api = tg.get("f");
+r = invokeurl
+[
+	url :base + "/settings/fields?module=" + m
+	type :GET
+	connection:"dvt_crm"
+];
+fid = "";
+opts = List();
+for each fd in ifnull(r.get("fields"),List())
+{
+if(fd.get("api_name") == api)
+{
+fid = fd.get("id").toString();
+opts = ifnull(fd.get("pick_list_values"),List());
+}
+}
+if(fid == "")
+{
+log.add(m + "." + api + " not found");
+continue;
+}
+// find the old and the new option (case-insensitive; a used one wins over an unused one)
+oldId = "";
+oldUsed = false;
+newId = "";
+newUsed = false;
+for each pv in opts
+{
+dv = ifnull(pv.get("display_value"),"").trim();
+av = ifnull(pv.get("actual_value"),"").trim();
+used = ifnull(pv.get("type"),"used") != "unused";
+if(oldName != "" && (dv.equalsIgnoreCase(oldName) || av.equalsIgnoreCase(oldName)) && (oldId == "" || used))
+{
+oldId = pv.get("id").toString();
+oldUsed = used;
+}
+if(newName != "" && (dv.equalsIgnoreCase(newName) || av.equalsIgnoreCase(newName)) && (newId == "" || used))
+{
+newId = pv.get("id").toString();
+newUsed = used;
+}
+}
+// Only the changed option is sent: Zoho leaves every other option as it is.
+// rename = new label on the same option (Zoho keeps its stored value; records and the API show the new label)
+// remove = "_delete" (Zoho keeps it as an unused value, so records that use it keep it); re-add = type "used"
+out = List();
+for each pv in opts
+{
+pid = pv.get("id").toString();
+dv = ifnull(pv.get("display_value"),"").trim();
+used = ifnull(pv.get("type"),"used") != "unused";
+o = {"id":pid,"display_value":pv.get("display_value"),"actual_value":pv.get("actual_value")};
+if(oldId != "" && pid == oldId && newName != "" && (newId == "" || newId == oldId))
+{
+if(dv != newName || !used)
+{
+o.put("display_value",newName);
+o.put("type","used");
+out.add(o);
+}
+}
+else if(oldId != "" && pid == oldId)
+{
+if(used)
+{
+o.put("_delete","__NULL__");
+out.add(o);
+}
+}
+else if(newId != "" && pid == newId)
+{
+if(dv != newName || !used)
+{
+o.put("display_value",newName);
+o.put("type","used");
+out.add(o);
+}
+}
+}
+if(newName != "" && newId == "" && oldId == "")
+{
+out.add({"display_value":newName,"actual_value":newName});
+}
+if(out.isEmpty())
+{
+log.add(m + "." + api + " already in step");
+continue;
+}
+one = Map();
+one.put("id",fid);
+one.put("pick_list_values",out);
+fl = List();
+fl.add(one);
+body = Map();
+body.put("fields",fl);
+u = invokeurl
+[
+	url :base + "/settings/fields/" + fid + "?module=" + m
+	type :PATCH
+	parameters:body.toString().replaceAll("\"__NULL__\"","null")
+	connection:"dvt_crm"
+];
+log.add(m + "." + api + ": " + u);
+}
+info log;
+return log.toString();
+}

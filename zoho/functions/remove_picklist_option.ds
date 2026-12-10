@@ -1,0 +1,23 @@
+void automation.remove_picklist_option(String pId, String pName, String pField)
+{
+// Picklist record deleted -> its Name is removed from the multi-selects of its list,
+// unless another Picklist record of the same list still has that Name.
+// (the deleted record itself can still be listed while this runs, so it is skipped by id)
+// Zoho keeps a removed option as an unused value, so records that already use it keep it.
+pName = ifnull(pName,"").trim();
+pField = ifnull(pField,"");
+if(pName == "" || pField == "" || pField == "-None-")
+{
+return;
+}
+others = zoho.crm.getRecords("Picklist",1,200);
+for each o in ifnull(others,List())
+{
+if(o.get("id").toString() != pId && ifnull(o.get("Field_Name"),"") == pField && ifnull(o.get("Name"),"").trim().equalsIgnoreCase(pName))
+{
+info "remove_picklist_option: another Picklist record still has " + pName;
+return;
+}
+}
+info standalone.picklist_option_apply(pField,pName,"");
+}
