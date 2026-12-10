@@ -1270,7 +1270,7 @@ function renderProposal() {
   const verStatuses = picklist(VER, "Status").filter((x) => x !== "Awarded"); // Awarded only through Award (an Awarded one can be cancelled)
   const un = S.unaward && S.versions.find((v) => v.id === S.unaward.id);
   const unPj = un && projOf(un);
-  const unHtml = un ? `<span class="ask">Cancel the award of ${esc(verLabel(un))} (it becomes ${esc(S.unaward.to)})?${unPj ? ` Its project ${esc(unPj.Name)} becomes Cancelled.` : ""}${S.unaward.saving ? " Saving…" : ` <button class="red" data-unawardgo="1">Cancel award</button><button data-unawardkeep="1">Keep</button>`}</span>` : "";
+  const unHtml = un ? `<span class="ask">Cancel the award of ${esc(verLabel(un))} (it becomes ${esc(S.unaward.to)})?${unPj ? ` <b class="err">Note: cancelling this award also cancels its project ${esc(unPj.Name)}${unPj.Project_Title ? " · " + esc(unPj.Project_Title) : ""} (Project Status becomes Cancelled).</b>` : ""}${S.unaward.saving ? " Saving…" : ` <button class="red" data-unawardgo="1">Cancel award</button><button data-unawardkeep="1">Keep</button>`}</span>` : "";
   const vRows = S.versions.map((v) => {
     const c = verCalc(v, S.quotes), pj = projOf(v), acc = v[V.accepted], st = v.Status || "Preparing Proposal";
     const canDel = !acc && !pj && !v.Project && st === "Preparing Proposal" && !v.Proposal_Sent_Date; // never a sent version: it keeps its vendor prices
