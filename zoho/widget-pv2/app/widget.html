@@ -174,6 +174,10 @@
   button.holdb.on { background: #b45309; border-color: #b45309; color: #fff; }
   .btnlike { display: inline-block; white-space: nowrap; border: 1px solid #cfd5df; border-radius: 3px; padding: 1px 8px; background: #fff; cursor: pointer; font-size: 12px; }
   section.gap, .two.gap { margin-top: 14px; }
+  .notice { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); display: none; align-items: flex-start; justify-content: center; padding-top: 90px; z-index: 50; }
+  .notice .box { background: #fff; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); max-width: 460px; padding: 18px 20px 14px; }
+  .notice p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; }
+  .notice .c { text-align: right; }
   h2.wraph { flex-wrap: wrap; padding-top: 2px; padding-bottom: 2px; } /* one line of space before the vendor quotes and the Documents */
   table.docs { table-layout: fixed; width: 100%; }
   table.docs td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1212,7 +1216,7 @@ function renderProposal() {
       ${fld("Opportunity Name", inp("Deals", d.id, "Deal_Name", d.Deal_Name))}
       ${fld("City - State", `<span class="cs">${inp("Deals", d.id, "City", d.City, "", "", 'placeholder="City"')}${stateSel(d)}</span>`,
         d.LAT != null && d.LONG != null ? `Type the City and pick the State. LAT ${d.LAT}, LONG ${d.LONG}: filled by Zoho from the City and State` : "Type the City and pick the State: Zoho fills LAT/LONG from them (none found yet)")}
-      ${fld("Opportunity Status", won ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage"), false), won ? "Set by Award on the versions" : "DVT Won: tick Award on the version(s) first, then pick DVT Won (or click Award ticked)")}
+      ${fld("Opportunity Status", won && accepted.length ? calc("DVT Won · awarded") : sel("Deals", d.id, "Stage", ask ? ask.to : d.Stage, picklist("Deals", "Stage"), false), won ? "Set by Award on the versions" : "DVT Won: tick Award on the version(s) first, then pick DVT Won (or click Award ticked)")}
       ${locked // won: the tick can no longer renumber or link the project, so it is read-only; more work is "+ Add-on proposal" (Dec 8)
         ? fld("Add On", `<span class="cs">${calc(addOn ? `Yes${parent?.name ? " · " + esc(parent.name) : ""}` : "No")}${addOn && d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : ""}</span>`, "Won: for more work on this job use + Add-on proposal. To correct an old award, ask an administrator (Zoho's Deal and Project pages)")
         : fld("Add On", `<span class="cs">${inp("Deals", d.id, "Add_On_Opportunity", addOn, "bool")}${addOn ? lookupPick("projects", "", "Deals", d.id, "Parent_Project", parent, "Parent Project: type a number or name") + (d.Parent_Project ? `<button class="link" data-goproject="${d.Parent_Project.id}" title="Open the parent project">Open</button>` : "") : '<span class="muted">No</span>'}</span>`, "An add-on is more work on an existing project: tick it and pick the Parent Project")}
@@ -1252,7 +1256,10 @@ function renderProposal() {
   </section>`;
 
   // ---- Versions: scope, lists, dates and status, typed in place ----
-  const verStatuses = picklist(VER, "Status").filter((x) => x !== "Awarded"); // Awarded only through Award
+  const verStatuses = picklist(VER, "Status").filter((x) => x !== "Awarded"); // Awarded only through Award (an Awarded one can be cancelled)
+  const un = S.unaward && S.versions.find((v) => v.id === S.unaward.id);
+  const unPj = un && projOf(un);
+  const unHtml = un ? `<span class="ask">Cancel the award of ${esc(verLabel(un))} (it becomes ${esc(S.unaward.to)})?${unPj ? ` Its project ${esc(unPj.Name)} stays: update or close it on the project.` : ""}${S.unaward.saving ? " Saving…" : ` <button class="red" data-unawardgo="1">Cancel award</button><button data-unawardkeep="1">Keep</button>`}</span>` : "";
   const vRows = S.versions.map((v) => {
     const c = verCalc(v, S.quotes), pj = projOf(v), acc = v[V.accepted], st = v.Status || "Preparing Proposal";
     const canDel = !acc && !pj && !v.Project && st === "Preparing Proposal" && !v.Proposal_Sent_Date; // never a sent version: it keeps its vendor prices
@@ -1272,7 +1279,7 @@ function renderProposal() {
       <td>${multi(VER, v.id, "Proposal_Deliverables", v.Proposal_Deliverables)}</td>
       <td>${multi(VER, v.id, "Acquisition_Platform", v.Acquisition_Platform)}</td>
       <td>${multi(VER, v.id, "Sensor_Technology", v.Sensor_Technology)}</td>
-      <td>${acc ? pill("Awarded") : sel(VER, v.id, "Status", st, verStatuses, false)}</td>
+      <td>${acc ? sel(VER, v.id, "Status", "Awarded", ["Awarded", ...verStatuses], false) : sel(VER, v.id, "Status", st, verStatuses, false)}</td>
       <td class="d">${inp(VER, v.id, "Date_of_Proposal", v.Date_of_Proposal, "date")}</td>
       <td class="d">${inp(VER, v.id, "Due_Date", v.Due_Date, "date")}</td>
       <td class="d">${inp(VER, v.id, "Proposal_Sent_Date", v.Proposal_Sent_Date, "date")}</td>
@@ -1281,7 +1288,7 @@ function renderProposal() {
   }).join("");
   const versions = `
   <section><h2>Versions <span class="muted">click a row to see its quotes · tick Award on the versions the client awards</span>
-    <span class="r">${accepted.length ? pill("Won · Awarded " + accepted.map(verLabel).join(" + ")) : ""}${awardButton(awardIds, awardTotal) + '<button id="addv" title="A new version with the latest version\'s fields (not its quotes)">+ Version</button>'}</span></h2>
+    <span class="r">${unHtml}${accepted.length ? pill("Won · Awarded " + accepted.map(verLabel).join(" + ")) : ""}${awardButton(awardIds, awardTotal) + '<button id="addv" title="A new version with the latest version\'s fields (not its quotes)">+ Version</button>'}</span></h2>
     <div class="qscroll"><table class="ft" style="min-width:1160px">${fixedHead(VER_COLS)}${vRows || `<tr><td colspan="${VER_COLS.length}" class="empty">No versions yet. Click + Version.</td></tr>`}</table></div>
   </section>`;
 
@@ -1641,26 +1648,33 @@ async function insert(entity, data, label) {
   return r.data[0].details.id;
 }
 async function acceptVersions(ids) {
-  // Award: one save on the proposal: the ticked versions' scope rows become Awarded and the status DVT Won. Zoho's proposal
-  // script then sets the versions, makes the other open ones Declined, sets Final Proposal Value (the Awarded versions'
-  // value) and creates one project per Awarded version (with its Proposal Version, vendors and costs)
+  // Award (Dec 10): the widget writes the VERSION records only, never the proposal's scope table. 1) each ticked version's
+  // Status becomes Awarded: Zoho's version script copies it to the proposal's scope row; 2) on a proposal not won yet, once
+  // the rows show it (Zoho's DVT Won rule reads them), the proposal's status DVT Won. Zoho's proposal script then makes one
+  // project per Awarded version, sets Final Proposal Value and, on the first award only, makes the other open versions Declined
   const dealId = S.deal.id;
   if (inFlight.size) { say("Saving the last change first…"); await Promise.allSettled([...inFlight]); }
   say("Awarding… the projects are being created");
-  const deal = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: dealId }).catch((e) => e))[0];
-  if (!deal?.id) return say("Could not read the proposal from Zoho: nothing was awarded. Try again", true);
-  const scope = deal.Proposal_Services_Scope || [];
-  const linked = new Set(scope.map((r) => r.P_Version?.id));
-  if (ids.some((id) => !linked.has(id))) { say("A version is not on the proposal's scope table yet: wait a few seconds and try again", true); return refreshSoon(500); }
-  const had = (await related(PROJ, dealId).catch(() => [])).length; // a won proposal's projects so far: wait only for the new ones
-  const data = { id: dealId, Stage: "DVT Won", Proposal_Services_Scope: scope.map((r) => ({ id: r.id, ...(ids.includes(r.P_Version?.id) ? { Version_Status: "Awarded" } : {}) })) };
-  const r = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: data, Trigger: ["workflow"] }).catch((e) => e);
-  if (!ok(r)) return zohoSaid(r);
-  // shown at once: the ticked versions Awarded, the other open ones Declined (as Zoho's script does). On this proposal's
-  // records only, also when another proposal has been opened meanwhile
   const open = S.deal?.id === dealId;
   const mine = open ? S.versions : S.allVersions.filter((x) => x.Proposal?.id === dealId);
   const first = !mine.some((v) => v[V.accepted] || v.Project); // a later award (a won proposal) leaves the other versions as they are
+  const had = (await related(PROJ, dealId).catch(() => [])).length; // the proposal's projects so far: wait only for the new ones
+  for (const vid of ids) {
+    const u = await ZOHO.CRM.API.updateRecord({ Entity: VER, APIData: { id: vid, Status: "Awarded" }, Trigger: ["workflow"] }).catch((e) => e);
+    if (!ok(u)) return zohoSaid(u);
+  }
+  if (recOf("Deals", dealId)?.Stage !== "DVT Won") {
+    let shown = false;
+    for (let s = 1; s <= 15 && !shown; s++) { // read only: the scope rows Zoho's version script fills
+      await wait(1000);
+      say(`Awarding… ${s}s`);
+      const dl = rows(await ZOHO.CRM.API.getRecord({ Entity: "Deals", RecordID: dealId }).catch(() => null))[0];
+      shown = ids.every((id) => (dl?.Proposal_Services_Scope || []).some((r) => r.P_Version?.id === id && r.Version_Status === "Awarded"));
+    }
+    const r = await ZOHO.CRM.API.updateRecord({ Entity: "Deals", APIData: { id: dealId, Stage: "DVT Won" }, Trigger: ["workflow"] }).catch((e) => e);
+    if (!ok(r)) { zohoSaid(r); return refreshSoon(500); } // the versions stay Awarded: Award again (or set DVT Won) to finish
+  }
+  // shown at once: the ticked versions Awarded, the other open ones Declined on a first award (as Zoho's script does)
   for (const v of mine) {
     const st = ids.includes(v.id) ? "Awarded" : first && isOpenVer(v) ? "Declined" : null;
     if (!st) continue;
@@ -1720,24 +1734,15 @@ async function saveSelection(verId, type) {
       show();
       refreshSoon(0);
     };
-    // one save on the version's quote table (every row sent, so none is dropped); Zoho's script then updates the
-    // Vendor Quotes and adds the selected costs up on the version
-    const ver = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: verId }).catch((e) => e))[0];
-    if (!ver?.id) return undo(() => say("Could not read the version from Zoho: the selection was not saved. Tick it again", true)); // never an empty table: it would remove every row
-    const map = type === "Mapping";
-    const sf = map ? "Mapping_Quotes" : "Acquisition_Vendor_Quotes", flag = map ? "Is_Selected_Mapping_Vendor" : "Is_Selected_Vendor", lk = map ? "Map_Quote_ID" : "Acq_Quote_ID";
-    const table = (ver[sf] || []).map((row) => ({ id: row.id, [flag]: chosen.some((c) => row[lk]?.id === c.id || row.id === c.Subform_Row_ID) }));
-    const r = await ZOHO.CRM.API.updateRecord({ Entity: VER, APIData: { id: verId, [sf]: table }, Trigger: ["workflow"] }).catch((e) => e);
-    if (!ok(r)) return undo(() => zohoSaid(r));
-    // and the quotes' own Selected and Status, saved with it: without Zoho's quote script (the version's script above
-    // already runs, and a second script copying the quote back to the table could race it)
+    // Dec 10: the quote records only, one after the other: Zoho's quote script copies each to its row in the version's table
+    // and the version's script adds the selected costs up (the widget never writes the version's quote tables)
     for (const x of touched) {
-      const u = await ZOHO.CRM.API.updateRecord({ Entity: QUO, APIData: { id: x.id, Is_Selected_Vendor: !!x.Selected, Quote_Status: x.Quote_Status || null }, Trigger: [] }).catch((e) => e);
+      const u = await ZOHO.CRM.API.updateRecord({ Entity: QUO, APIData: { id: x.id, Is_Selected_Vendor: !!x.Selected, Quote_Status: x.Quote_Status || null }, Trigger: ["workflow"] }).catch((e) => e);
       if (!ok(u)) return undo(() => zohoSaid(u));
     }
     say("Saved · " + time());
     saveCacheSoon();
-    refreshSoon(3000);
+    refreshSoon(4000);
   } finally {
     st.running = false;
     if (st.again) { st.again = false; saveSelection(verId, type); }
@@ -1761,13 +1766,38 @@ function stageChosen(el) {
     S.stageAsk = null;
     const ids = awardIdsNow();
     el.value = el.dataset.was = S.deal?.Stage || "";
-    if (!ids.length) { const m = "DVT Won needs the awarded version: tick Award on the version(s) first (a version with a Proposal Total and an Acquisition Platform). The status was not changed."; say(m, true); try { window.alert(m); } catch (e) {} return paint(); }
+    if (!ids.length) { const m = "DVT Won needs the awarded version: tick Award on the version(s) first (a version with a Proposal Total and an Acquisition Platform). The status was not changed."; say(m, true); notice(m); return paint(); }
     S.sure = null;
     return acceptVersions(ids);
   }
   if (!LOST.includes(to) || !open.length) { S.stageAsk = null; return saveValue("Deals", el.dataset.id, "Stage", to); }
   S.stageAsk = { to, ids: open.map((v) => v.id), as: WITHDRAW_ON.includes(to) ? "Withdrawn" : "Declined" };
   say(`${to}: mark the open versions ${S.stageAsk.as} and save, or Cancel`);
+  paint();
+}
+// cancel an award (Dec 10): the version's own Status only (Zoho copies it to the scope row). Its project is kept: the job may
+// already be under way, so it is updated or closed on the project. With no Awarded version left, the Opportunity Status can be changed
+// a message box inside the widget (the browser's own alert adds "An embedded page at … says" above the text)
+function notice(msg) {
+  let o = $("#notice");
+  if (!o) {
+    o = document.createElement("div"); o.id = "notice"; o.className = "notice";
+    o.innerHTML = `<div class="box" role="alertdialog" aria-modal="true"><p></p><div class="c"><button class="green">OK</button></div></div>`;
+    o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("button")) o.style.display = "none"; });
+    o.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); o.style.display = "none"; } });
+    document.body.appendChild(o);
+  }
+  o.querySelector("p").textContent = msg;
+  o.style.display = "flex";
+  o.querySelector("button").focus();
+}
+async function cancelAward() {
+  const a = S.unaward, v = a && S.versions.find((x) => x.id === a.id);
+  if (!v || a.saving) return;
+  a.saving = true; paint();
+  const okd = await saveValue(VER, v.id, "Status", a.to);
+  S.unaward = null;
+  if (okd) { v.Accepted = false; recent.push({ m: VER, id: v.id, data: { Status: a.to, Accepted: false }, at: Date.now() }); S.award.delete(v.id); say(`Award of ${verLabel(v)} cancelled · ${time()}`); }
   paint();
 }
 async function stageGo() {
@@ -1899,79 +1929,65 @@ async function addVersion(dealId = S.deal?.id) {
   return rec;
 }
 async function duplicateVersion(srcId) {
-  // a revision WITH its quotes: 1) one new version with the source's fields and its two quote tables (read fresh);
-  // 2) Zoho's version script makes a Vendor Quote for each row (looked for every second, 25 s at most); 3) each new quote
-  // gets its source quote's dates, status, GSD, LiDAR density, flight acres and sensor; 4) a Submitted source is Superseded
+  // a revision WITH its quotes (Dec 10: through the module records only, never the version's quote tables):
+  // 1) a new version with the source's fields; 2) once Zoho has numbered it, one new Vendor Quote per source quote, one at a
+  // time, with the source quote's vendor, cost, Selected, status, dates, GSD, LiDAR density, flight acres, frame count, sensor
+  // and turnaround: Zoho's quote script adds each to the new version's table; 3) a Submitted source becomes Superseded.
+  // Any version can be duplicated, an Awarded one too (the copy starts as Preparing Proposal)
   const d = S.deal, dealId = d?.id, from = S.versions.find((v) => v.id === srcId);
   if (!from) return;
   if (inFlight.size) await Promise.allSettled([...inFlight]); // a cost typed a moment ago is copied too
-  if (rowsBusy(srcId)) { say("Linking the quote in Zoho… the duplicate starts after it"); await rowQueue[srcId].last; } // its quotes as Zoho has them
+  if (rowsBusy(srcId)) { say("Linking the quote in Zoho… the duplicate starts after it"); await rowQueue[srcId].last; }
   say(`Duplicating ${verLabel(from)}…`);
   const raw = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: srcId }).catch((e) => e))[0];
-  if (!raw?.id) return say(`Could not read version ${fullVer(from)} from Zoho: it was not duplicated`, true); // an error answer is not a version
+  if (!raw?.id) return say(`Could not read version ${fullVer(from)} from Zoho: it was not duplicated`, true);
   const src = normalize(VER, raw);
-  const all = ((await rel("Deals", dealId, QUO)) || []).map((q) => normalize(QUO, q)); // the proposal's quotes, "Removed from Version" ones too
-  const quoteOf = (row, lk) => all.find((q) => q.id === row[lk]?.id);
-  const keep = (lk) => (row) => quoteOf(row, lk)?.Sync_Status !== "Removed from Version";
-  const acqSrc = (src.Acquisition_Vendor_Quotes || []).filter(keep("Acq_Quote_ID")), mapSrc = (src.Mapping_Quotes || []).filter(keep("Map_Quote_ID"));
-  const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x != null && x !== ""));
+  const all = ((await rel("Deals", dealId, QUO)) || []).map((q) => normalize(QUO, q));
+  const srcQ = all.filter((q) => q.Version?.id === srcId && q.Sync_Status !== "Removed from Version").sort((x, y) => cmp(x.Quote_Type === "Mapping" ? 1 : 0, y.Quote_Type === "Mapping" ? 1 : 0) || byAge(x, y));
   const data = newVersionData(d, src);
-  // cost and Selected from the quote itself (a cost typed a moment ago reaches the version's row a few seconds later)
-  const qv = (r, lk, rowVal, qk) => { const q = quoteOf(r, lk); return q && q[qk] !== undefined ? q[qk] : rowVal; };
-  data.Acquisition_Vendor_Quotes = acqSrc.map((r) => clean({ Acquisition_Vendor: r.Acquisition_Vendor?.id, Vendor_Cost: qv(r, "Acq_Quote_ID", r.Vendor_Cost, "Cost"), Is_Selected_Vendor: !!qv(r, "Acq_Quote_ID", r.Is_Selected_Vendor, "Selected"),
-    Vendor_Frame_Count: r.Vendor_Frame_Count, GSD_cm: r.GSD_cm, LiDAR_PPSM: r.LiDAR_PPSM, Flight_Acres: r.Flight_Acres,
-    Sensor_Technology: listOf(r.Sensor_Technology).length ? listOf(r.Sensor_Technology) : null, Acq_Quote_Date: r.Acq_Quote_Date })); // no Acq_Quote_ID: Zoho makes new quotes
-  data.Mapping_Quotes = mapSrc.map((r) => clean({ Mapping_Vendor_Name: r.Mapping_Vendor_Name?.id, Mapping_Vendor_Cost: qv(r, "Map_Quote_ID", r.Mapping_Vendor_Cost, "Cost"), Is_Selected_Mapping_Vendor: !!qv(r, "Map_Quote_ID", r.Is_Selected_Mapping_Vendor, "Selected"),
-    Est_Project_Days: r.Est_Project_Days, Mapping_Quote_Date: r.Mapping_Quote_Date }));
   const newId = await insert(VER, data, "version");
   if (!newId) return;
   const no = Math.max(0, ...S.versions.map((v) => Number(v[V.no]) || 0)) + 1;
   const rec = { ...data, id: newId, [V.no]: no, Accepted: false, Proposal: { id: dealId, name: d.Deal_Name } };
-  ["_RecordName", "Acquisition_Vendor_Quotes", "Mapping_Quotes"].forEach((k) => delete rec[k]);
+  delete rec._RecordName;
   added.push({ m: VER, rec, at: Date.now() });
   S.allVersions.push(rec);
   if (S.deal?.id === dealId) { S.versions.push(rec); S.picked = newId; paint(); }
-  const want = acqSrc.length + mapSrc.length;
-  let made = null;
-  for (let s = 1; s <= 25 && want; s++) {
+  // Zoho's scripts first number the new version and link it to the proposal: the quotes are added after that
+  const pid = recOf("Deals", dealId)?.Proposal_Number || "";
+  for (let s = 1; s <= 15; s++) {
     await wait(1000);
-    say(`Duplicating ${verLabel(from)}… Zoho is making the quotes (${s}s)`);
-    const r = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: newId }).catch(() => null))[0];
-    const a = r?.Acquisition_Vendor_Quotes || [], m = r?.Mapping_Quotes || [];
-    if (a.length + m.length >= want && a.every((x) => x.Acq_Quote_ID?.id) && m.every((x) => x.Map_Quote_ID?.id)) { made = r; break; }
+    say(`Duplicating ${verLabel(from)}… (${s}s)`);
+    const z = rows(await ZOHO.CRM.API.getRecord({ Entity: VER, RecordID: newId }).catch(() => null))[0];
+    if (z?.Name && (!pid || String(z.Name).startsWith(pid + "."))) break;
   }
-  if (made) { // each new quote matched to its source quote: same type and row position, the same vendor (else the same vendor and cost)
-    const pairs = [];
-    const match = (news, olds, lk, vk, ck) => {
-      const used = new Set();
-      news.forEach((n, i) => {
-        let j = olds[i] && !used.has(i) && olds[i][vk]?.id === n[vk]?.id ? i : -1;
-        if (j < 0) j = olds.findIndex((o, k) => !used.has(k) && o[vk]?.id === n[vk]?.id && num(o[ck]) === num(n[ck]));
-        if (j < 0) return;
-        used.add(j);
-        const q = quoteOf(olds[j], lk);
-        if (q && n[lk]?.id) pairs.push([q, n[lk].id]);
-      });
-    };
-    match(made.Acquisition_Vendor_Quotes || [], acqSrc, "Acq_Quote_ID", "Acquisition_Vendor", "Vendor_Cost");
-    match(made.Mapping_Quotes || [], mapSrc, "Map_Quote_ID", "Mapping_Vendor_Name", "Mapping_Vendor_Cost");
-    for (const [q, to] of pairs) {
-      const f = Object.fromEntries(["Quote_Date", "Quote_Status", "Quote_Expiry_Date", "GSD_cm", "LiDAR_PPSM", "Flight_Acres", "Sensor_Technology"].filter((k) => filled(q[k])).map((k) => [k, q[k]]));
-      const [k0, ...rest] = Object.keys(f);
-      if (k0) await saveValue(QUO, to, k0, f[k0], f[k0], Object.fromEntries(rest.map((k) => [k, f[k]])));
+  let made = 0;
+  await oneRowChange(newId, async () => {
+    for (const q of srcQ) {
+      const type = q.Quote_Type === "Mapping" ? "Mapping" : "Acquisition", vname = q.Vendor?.name || "";
+      const f = { Name: `${fullVer(rec, d)} | ${type} | ${vname}`, Vendor: q.Vendor?.id, Quote_Type: type, Version: newId, Proposal: dealId, Sync_Status: "Active" };
+      for (const k of ["Cost", "Quote_Status", "Quote_Date", "Expiry", "GSD_cm", "LiDAR_PPSM", "Flight_Acres", "Frame_Count", "Sensor_Technology", "Turnaround_Days"]) if (filled(q[k])) f[k] = q[k];
+      if (q.Selected) f.Selected = true;
+      if (!f.Vendor) continue;
+      say(`Duplicating ${verLabel(from)}… quote ${made + 1} of ${srcQ.length}`);
+      const qid = await insert(QUO, f, "quote");
+      if (!qid) break;
+      made++;
+      const { sf, lk } = quoteTableOf(type);
+      await rowsSettled(newId, sf, async (rs) => rs.some((row) => row[lk]?.id === qid), `Duplicating ${verLabel(from)}… linking quote ${made} of ${srcQ.length}`);
     }
-  }
+  });
   if (src.Status === "Submitted") await saveValue(VER, srcId, "Status", "Superseded"); // the revision replaces the version the client has
-  if (S.deal?.id === dealId) { // the saves above asked for a refresh: this one does it
+  if (S.deal?.id === dealId) {
     clearTimeout(refreshTimer);
     S.picked = newId;
     await fetchDeal(dealId, false);
     if (S.deal?.id === dealId) { S.picked = newId; paint(); }
-  } else await refreshLists(true); // another proposal opened meanwhile: only the lists are brought up to date
-  const lbl = (v) => (S.deal?.id === dealId ? verLabel(v) : fullVer(v, d)); // said on another proposal: the full version ID
-  const got = S.allVersions.find((v) => v.id === newId), to = lbl(got?.[V.no] ? got : rec); // not numbered by Zoho yet: the number shown at once
-  if (want && !made) { say(`Duplicated ${lbl(from)} as ${to}, but Zoho has not finished making its ${want} quotes: they appear in a moment (without the dates and statuses)`, true); refreshSoon(5000); }
-  else say(`Duplicated ${lbl(from)} as ${to} with ${want} ${want === 1 ? "quote" : "quotes"} · ${time()}`);
+  } else await refreshLists(true);
+  const lbl = (v) => (S.deal?.id === dealId ? verLabel(v) : fullVer(v, d));
+  const got = S.allVersions.find((v) => v.id === newId), to = lbl(got?.[V.no] ? got : rec);
+  if (made < srcQ.length) { say(`Duplicated ${lbl(from)} as ${to}, but only ${made} of ${srcQ.length} quotes were added`, true); refreshSoon(5000); }
+  else say(`Duplicated ${lbl(from)} as ${to} with ${made} ${made === 1 ? "quote" : "quotes"} · ${time()}`);
 }
 // a new proposal (or add-on): open it, then make version .1 (Title = the Opportunity Name, defaults as + Version) once
 // Zoho's script has given the proposal its Proposal ID: looked for every second, ~10 s at most; after that the version is
@@ -2157,6 +2173,10 @@ document.addEventListener("change", async (e) => {
   if (el.id === "doc-file") { S.docFiles = [...(el.files || [])]; return paint(); }
   if (el.dataset.award) { if (el.checked) S.award.add(el.dataset.award); else S.award.delete(el.dataset.award); S.sure = null; return paint(); }
   if (el.matches('select[data-m="Deals"][data-f="Stage"]')) return stageChosen(el);
+  if (el.matches(`select[data-m="${VER}"][data-f="Status"]`) && recOf(VER, el.dataset.id)?.Accepted && el.value !== "Awarded") { // cancel an award: asked first
+    S.unaward = { id: el.dataset.id, to: el.value }; el.value = "Awarded";
+    say("Cancel the award? Confirm in the Versions header"); return paint();
+  }
   if (el.matches(`select[data-m="${QUO}"][data-f="Quote_Status"]`)) return statusChosen(el);
   // a date box: saved once the typing stops (see DATE_IDLE), or on blur, Enter or Tab
   if (el.matches("input[type=date][data-f]")) {
@@ -2306,6 +2326,8 @@ async function onClick(e, t) {
     return acceptVersions(ids);
   }
   if (t.dataset.stagego) return stageGo();
+  if (t.dataset.unawardgo) return cancelAward();
+  if (t.dataset.unawardkeep) { S.unaward = null; say("The award was kept"); return paint(); }
   if (t.dataset.stagecancel) { S.stageAsk = null; say("Opportunity Status not changed"); return paint(); }
   if (t.dataset.delv) {
     if (S.sure !== "delv:" + t.dataset.delv) { S.sure = "delv:" + t.dataset.delv; say("Click Delete? to delete the version and its quotes"); return paint(); }

@@ -272,35 +272,33 @@ if(stage == "DVT Won" && !hasAward)
 {
 	closeTo = "";
 }
-// Dec 9: a won proposal stays workable (edit, close or award its remaining versions, duplicate, + Version). Its open versions
-// are declined only by the FIRST award: a row marked Awarded whose version is not Awarded yet, on a proposal none of whose
-// versions has a project. Later saves (a new version, a duplicate, a second award) leave the other versions as they are.
+// Dec 10: a won proposal stays workable (edit, close, cancel or award its versions, duplicate, + Version). Its open versions
+// are declined only by the FIRST award: an Awarded version (or a row marked Awarded) with no project yet, on a proposal none of
+// whose versions has a project. Later saves (a new version, a duplicate, a second award, a cancelled award) leave them alone.
 if(stage == "DVT Won" && closeTo != "")
 {
-	freshAward = false;
-	for each  r in rows
-	{
-		if(ifnull(r.get("Version_Status"),"") == "Awarded" && r.get("P_Version") != null)
-		{
-			fv = verById.get(r.get("P_Version").get("id").toString());
-			if(fv != null)
-			{
-				if(ifnull(fv.get("Status"),"") != "Awarded")
-				{
-					freshAward = true;
-				}
-			}
-		}
-	}
 	hadProject = false;
+	newAward = false;
 	for each  k in verById.keys()
 	{
-		if(verById.get(k).get("Project") != null)
+		kv = verById.get(k);
+		if(kv.get("Project") != null)
 		{
 			hadProject = true;
 		}
+		else if(ifnull(kv.get("Status"),"") == "Awarded")
+		{
+			newAward = true;
+		}
 	}
-	if(!freshAward || hadProject)
+	for each  r in rows
+	{
+		if(ifnull(r.get("Version_Status"),"") == "Awarded")
+		{
+			newAward = true;
+		}
+	}
+	if(!newAward || hadProject)
 	{
 		closeTo = "";
 	}
@@ -475,9 +473,11 @@ for each  r in rows
 				vs = "Preparing Proposal";
 			}
 			vc = Map();
-			if(rs == "Awarded" && vs != "Awarded")
+			if(rs == "Awarded" && vs != "Awarded" && ver.get("Project") == null)
 			{
-				// (b) a row marked Awarded (Award on the DV Proposals screen, or by hand on the Deal page) awards its version
+				// (b) a row marked Awarded by hand on the Deal page awards its version. Dec 10: the DVT Proposal screen awards the
+				// version record itself; a version that already has a project (an award cancelled on the version) is never re-awarded
+				// from its row: the row follows the version
 				vs = "Awarded";
 				vc.put("Status",vs);
 			}

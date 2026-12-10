@@ -877,8 +877,10 @@ if(dealId != "")
 			{
 				rs = verLegacy.get(rsRaw);
 			}
-			// on a DVT Won proposal a row marked Awarded is how Award reaches this version (the deal's script copies it): kept
-			if(stage == "DVT Won" && rs == "Awarded" && vs != "Awarded")
+			// Dec 10: the row always follows the version (the DVT Proposal screen awards and cancels awards on the version record).
+			// Only a row marked Awarded by hand on the Deal page, whose version was never awarded (no project), is kept for the
+			// deal's script to award the version
+			if(stage == "DVT Won" && rs == "Awarded" && vs != "Awarded" && rec.get("Project") == null)
 			{
 				ch.remove("Version_Status");
 			}
